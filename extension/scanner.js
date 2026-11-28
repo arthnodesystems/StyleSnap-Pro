@@ -45,7 +45,7 @@
     }
 
     const vpArea = Math.max(1, innerWidth * innerHeight);
-    const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_ELEMENT);
+    const walker = document.createTreeWalker(opts.root || document.body || document.documentElement, NodeFilter.SHOW_ELEMENT);
     let node = walker.currentNode;
     let n = 0;
     while (node && n < maxNodes) {

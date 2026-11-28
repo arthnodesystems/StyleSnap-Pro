@@ -1,0 +1,1274 @@
+// StyleSnap Pro website v3.0.0: regional pricing, license activation, Live HUD Studio,
+// CSS → Tailwind converter and design-token scanner.
+//
+// The studio runs the extension's own engine (assets/js/engine/*, copied from extension/ by
+// tools/sync-website-engine.sh), so what visitors see here is exactly what the extension does.
+//
+// Honest note on the paywall: everything on a public website runs on the visitor's machine, so the
+// Pro locks on this page are a demo of the extension's behaviour, not the security boundary. The
+// boundary is the extension's service worker plus (Phase 3) server-side Razorpay verification.
+(function () {
+  "use strict";
+
+  // ===================================================================== config
+  const SITE = {
+    version: "3.0.0",
+    origin: "https://stylesnappro.vercel.app",
+    // Dedicated StyleSnap Pro Razorpay Payment Pages (created in Phase 3). Exactly one is shown.
+    checkout: {
+      INR: { url: "https://rzp.io/rzp/stylesnap-pro", price: "₹299", zero: "₹0" },
+      USD: { url: "https://rzp.io/rzp/stylesnap-pro-usd", price: "$19", zero: "$0" }
+    },
+    // Set to the listing URL once the Chrome Web Store approves the extension.
+    chromeWebStoreUrl: "",
+    supportEmail: "arthnodesystems@gmail.com",
+    dailyFreeCssCopies: 5,
+    freeTailwindPreview: 3,
+    // Phase 3: flip `enabled` and paste the same public JWK as extension/config.js.
+    serverVerification: {
+      enabled: false,
+      endpoint: "/api/verify-payment",
+      timeoutMs: 8000,
+      publicKeyJwk: null
+    }
+  };
+  const INDIA_TIMEZONES = ["Asia/Kolkata", "Asia/Calcutta", "Asia/Colombo"];
+  const KEYS = {
+    license: "stylesnap_pro_license", // read by the extension's sync.js: keep { unlocked, email, paymentId, serverToken }
+    device: "stylesnap_device_id",
+    quota: "stylesnap_web_daily_quota",
+    tw: "stylesnap_web_tw_version"
+  };
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
+    del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  };
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  // ===================================================================== toast / clipboard
+  let toastTimer = 0;
+  function toast(msg, kind = "") {
+    const t = $("#toast");
+    t.textContent = msg;
+    t.className = "toast " + kind;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (t.hidden = true), 2600);
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (e) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch (e2) { ok = false; }
+      ta.remove();
+      return ok;
+    }
+  }
+
+  function download(name, text, type) {
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  // ===================================================================== regional pricing
+  function detectRegion() {
+    try {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+      return INDIA_TIMEZONES.includes(tz) ? "INR" : "USD";
+    } catch (e) {
+      return "USD";
+    }
+  }
+  const REGION = detectRegion();
+  const OFFER = SITE.checkout[REGION];
+
+  function applyPricing() {
+    $$("[data-price]").forEach((el) => (el.textContent = OFFER.price));
+    $$("[data-zero-price]").forEach((el) => (el.textContent = OFFER.zero));
+    $$("[data-buy]").forEach((a) => {
+      a.href = OFFER.url;
+      a.addEventListener("click", () => store.set("stylesnap_checkout_started", String(Date.now())));
+    });
+    document.documentElement.dataset.region = REGION;
+  }
+
+  function applyStoreLinks() {
+    const url = SITE.chromeWebStoreUrl;
+    $$("[data-store-link]").forEach((a) => {
+      if (url) {
+        a.href = url;
+        a.target = "_blank";
+        a.rel = "noopener";
+      } else {
+        a.href = "#install";
+      }
+    });
+    if (!url) {
+      const note = $("#storeNote");
+      if (note) note.textContent = "The Chrome Web Store listing goes live shortly. Try the full inspector in the studio above today.";
+      const btn = $("#storeBtn");
+      if (btn) {
+        btn.textContent = "Chrome Web Store listing coming soon";
+        btn.setAttribute("aria-disabled", "true");
+        btn.addEventListener("click", (e) => e.preventDefault());
+      }
+    }
+  }
+
+  // ===================================================================== license
+  // Mirrors extension/lib/license.js (receipt rules, founder-key checksum, legacy signature).
+  function djb2Base36(str) {
+    let h = 5381;
+    for (let i = 0; i < str.length; i++) {
+      h = ((h << 5) + h) + str.charCodeAt(i);
+      h = h & 0xffffffff;
+    }
+    return Math.abs(h).toString(36).toUpperCase().padStart(4, "0").slice(0, 4);
+  }
+  function verifyFounderKey(key) {
+    const m = /^SSPRO-([A-Z0-9]{4})-([A-Z0-9]{4})-([A-Z0-9]{4})$/.exec(String(key || "").trim().toUpperCase());
+    return !!m && m[3] === djb2Base36(m[1] + "-" + m[2] + "-STYLESNAP_INDIA_2026");
+  }
+  const BLOCKED_PREFIX = /^(1234|abcd|0000|9999|test|fake|demo|pass|free|hack)/i;
+  const BLOCKED_ANYWHERE = /(test|fake|demo|hack|crack|free|1234|abcd|qwer|asdf|aaaa|xxxx)/i;
+  function verifyRazorpayPaymentId(payId) {
+    const id = String(payId || "").trim();
+    if (!/^pay_[A-Za-z0-9]{14}$/.test(id)) return false;
+    const token = id.slice(4);
+    if (!(/[A-Z]/.test(token) && /[a-z]/.test(token) && /[0-9]/.test(token))) return false;
+    if (new Set(token).size < 7) return false;
+    if (BLOCKED_PREFIX.test(token) || BLOCKED_ANYWHERE.test(token)) return false;
+    let run = 1;
+    let seq = 1;
+    for (let i = 1; i < token.length; i++) {
+      run = token[i] === token[i - 1] ? run + 1 : 1;
+      seq = token.charCodeAt(i) - token.charCodeAt(i - 1) === 1 ? seq + 1 : 1;
+      if (run >= 4 || seq >= 5) return false;
+    }
+    return true;
+  }
+  function isValidEmail(email) {
+    return /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/.test(String(email || "").trim());
+  }
+  function classifyReceipt(input) {
+    const raw = String(input || "").trim();
+    if (verifyRazorpayPaymentId(raw)) return { kind: "razorpay", id: raw };
+    if (verifyFounderKey(raw)) return { kind: "founder", id: raw.toUpperCase() };
+    return null;
+  }
+  function legacySignature(email, paymentId, deviceId) {
+    return "SSPRO-" + djb2Base36(String(email || "").trim().toLowerCase() + "|" + String(paymentId || "").trim() + "|" + (deviceId || "DEV") + "|STYLESNAP_LOCK_2026");
+  }
+
+  async function sha256Hex(text) {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  const TAG_SALT = "ssp3-web::" + "c41e" + "::obsidian";
+  const tagParts = (l) => [l.v, l.email, l.paymentId, l.kind, l.deviceId, l.source, l.serverToken || "", l.activatedAt];
+  async function sealLicense(l) {
+    return { ...l, tag: (await sha256Hex(TAG_SALT + "|" + tagParts(l).join("|"))).slice(0, 32) };
+  }
+
+  function deviceId() {
+    let id = store.get(KEYS.device);
+    if (id && /^SSP-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/.test(id)) return id;
+    const legacy = id; // v2 used "DEV-SS-XXXX"; keep it around only for migrating old licenses
+    const bytes = new Uint8Array(6);
+    crypto.getRandomValues(bytes);
+    const hex = Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+    id = `SSP-${hex.slice(0, 4)}-${hex.slice(4, 8)}-${hex.slice(8, 12)}`;
+    store.set(KEYS.device, id);
+    if (legacy) store.set("stylesnap_device_id_v2", legacy);
+    return id;
+  }
+  const DEVICE = deviceId();
+
+  // ---- Phase 3 server hook (same contract as extension/lib/license.js verifyLicenseWithServer)
+  // Returns { status: "verified" | "rejected" | "unavailable" | "disabled", token?, error? }
+  async function verifyWithServer({ paymentId, email }) {
+    const cfg = SITE.serverVerification;
+    if (!cfg.enabled) return { status: "disabled" };
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), cfg.timeoutMs);
+    try {
+      const res = await fetch(cfg.endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paymentId: String(paymentId).trim(), email: String(email).trim().toLowerCase(), deviceId: DEVICE, product: "stylesnap-pro", client: "website", version: SITE.version }),
+        signal: ctrl.signal,
+        credentials: "omit",
+        cache: "no-store"
+      });
+      let body = null;
+      try { body = await res.json(); } catch (e) { body = null; }
+      if (res.status >= 500 || res.status === 429) return { status: "unavailable", error: "server_" + res.status };
+      if (!res.ok || !body || body.ok !== true || typeof body.token !== "string") return { status: "rejected", error: (body && body.error) || "rejected_" + res.status };
+      const check = await verifyServerToken(body.token, paymentId);
+      if (!check.valid) return { status: "rejected", error: "invalid_signature" };
+      return { status: "verified", token: body.token };
+    } catch (e) {
+      return { status: "unavailable", error: e && e.name === "AbortError" ? "timeout" : "network" };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function b64urlToBytes(s) {
+    const pad = "=".repeat((4 - (s.length % 4)) % 4);
+    const bin = atob((s + pad).replace(/-/g, "+").replace(/_/g, "/"));
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  let pubKey = null;
+  async function verifyServerToken(token, paymentId) {
+    try {
+      const jwk = SITE.serverVerification.publicKeyJwk;
+      if (!jwk) return { valid: false };
+      pubKey = pubKey || (await crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]));
+      const [p, s] = String(token).split(".");
+      if (!p || !s) return { valid: false };
+      const ok = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pubKey, b64urlToBytes(s), new TextEncoder().encode(p));
+      if (!ok) return { valid: false };
+      const payload = JSON.parse(new TextDecoder().decode(b64urlToBytes(p)));
+      if (payload.prod !== "stylesnap-pro") return { valid: false };
+      if (String(payload.pid).toUpperCase() !== String(paymentId).trim().toUpperCase()) return { valid: false };
+      return { valid: true, payload };
+    } catch (e) {
+      return { valid: false };
+    }
+  }
+
+  const license = { pro: false, record: null };
+
+  async function loadLicense() {
+    let raw = store.get(KEYS.license);
+    let lic = null;
+    try { lic = raw && raw.length < 8192 ? JSON.parse(raw) : null; } catch (e) { lic = null; }
+    if (!lic) return setPro(false, null);
+
+    // v2 record → migrate if its legacy signature checks out against the device it was made on.
+    if (lic.v !== 3 && lic.signature) {
+      const legacyDevice = lic.deviceId || store.get("stylesnap_device_id_v2") || "DEV";
+      const receipt = classifyReceipt(lic.paymentId);
+      if (lic.unlocked === true && receipt && isValidEmail(lic.email) && lic.signature === legacySignature(lic.email, lic.paymentId, legacyDevice)) {
+        lic = await sealLicense({ v: 3, unlocked: true, email: String(lic.email).trim().toLowerCase(), paymentId: receipt.id, kind: receipt.kind, deviceId: DEVICE, source: "local", serverToken: null, activatedAt: lic.activatedAt || new Date().toISOString() });
+        store.set(KEYS.license, JSON.stringify(lic));
+      } else {
+        store.del(KEYS.license);
+        return setPro(false, null);
+      }
+    }
+
+    const receipt = classifyReceipt(lic.paymentId);
+    const tagOk = lic.v === 3 && lic.tag === (await sealLicense(lic)).tag;
+    if (lic.unlocked !== true || !receipt || receipt.kind !== lic.kind || !isValidEmail(lic.email) || !tagOk) {
+      store.del(KEYS.license);
+      return setPro(false, null);
+    }
+
+    if (SITE.serverVerification.enabled) {
+      if (lic.serverToken && (await verifyServerToken(lic.serverToken, lic.paymentId)).valid) return setPro(true, lic);
+      // Local-only record from before Phase 3: upgrade it silently, drop it if Razorpay says no.
+      const res = await verifyWithServer({ paymentId: lic.paymentId, email: lic.email });
+      if (res.status === "verified") {
+        lic = await sealLicense({ ...lic, source: "server", serverToken: res.token });
+        store.set(KEYS.license, JSON.stringify(lic));
+        return setPro(true, lic);
+      }
+      if (res.status === "rejected") {
+        store.del(KEYS.license);
+        return setPro(false, null);
+      }
+      return setPro(true, lic); // server unreachable: keep working, re-check next visit
+    }
+    return setPro(true, lic);
+  }
+
+  // Never unlocks by itself. Returns { ok, error? }.
+  async function activate(email, receiptInput) {
+    const cleanEmail = String(email || "").trim().toLowerCase();
+    if (!isValidEmail(cleanEmail)) return { ok: false, error: "Enter the email address you used at checkout." };
+    const receipt = classifyReceipt(receiptInput);
+    if (!receipt) return { ok: false, error: "That doesn't look like a Razorpay payment ID. It starts with pay_ and has 14 more letters and numbers. Find it in your Razorpay receipt email." };
+
+    let source = "local";
+    let token = null;
+    if (SITE.serverVerification.enabled) {
+      const res = await verifyWithServer({ paymentId: receipt.id, email: cleanEmail });
+      if (res.status === "unavailable") return { ok: false, error: "We couldn't reach the verification server. Check your connection and try again." };
+      if (res.status !== "verified") {
+        const map = {
+          not_found: "We couldn't find that payment. Check the ID in your Razorpay receipt.",
+          not_captured: "That payment hasn't completed yet. Try again in a minute.",
+          amount_mismatch: "That payment isn't for StyleSnap Pro.",
+          refunded: "That payment was refunded.",
+          device_limit: "This license is already active on the maximum number of computers. Email " + SITE.supportEmail + " for help.",
+          email_mismatch: "That email doesn't match the payment. Use the email you entered at checkout."
+        };
+        return { ok: false, error: map[res.error] || "We couldn't verify that payment. Email " + SITE.supportEmail + " with your payment ID." };
+      }
+      source = "server";
+      token = res.token;
+    }
+
+    const lic = await sealLicense({ v: 3, unlocked: true, email: cleanEmail, paymentId: receipt.id, kind: receipt.kind, deviceId: DEVICE, source, serverToken: token, activatedAt: new Date().toISOString() });
+    store.set(KEYS.license, JSON.stringify(lic));
+    setPro(true, lic);
+    return { ok: true };
+  }
+
+  function deactivate() {
+    store.del(KEYS.license);
+    setPro(false, null);
+  }
+
+  function setPro(pro, record) {
+    license.pro = !!pro;
+    license.record = pro ? record : null;
+    document.body.classList.toggle("is-pro", license.pro);
+    $("#planPillText").textContent = license.pro ? "Lifetime Pro" : "Free";
+    if (license.pro) {
+      // Let the extension's sync.js (same Chrome profile) pick the license up.
+      window.dispatchEvent(new Event("STYLESNAP_PRO_SYNC"));
+    }
+    renderQuota();
+    if (studio.ready) studio.refresh();
+    if (tokens.scan) tokens.render();
+    if (conv.ready) conv.run();
+    return license.pro;
+  }
+
+  window.addEventListener("message", (e) => {
+    if (e.source !== window || !e.data || e.data.source !== "stylesnap-extension") return;
+    if (e.data.type === "STYLESNAP_EXTENSION_SYNCED") {
+      const n = $("#extSyncNote");
+      if (n) n.textContent = "The StyleSnap Pro extension in this Chrome profile is unlocked too.";
+      toast("Extension unlocked too ✦", "ok");
+    }
+  });
+
+  // ===================================================================== dialogs
+  const activateDialog = () => $("#activateDialog");
+  function openActivate(prefill = {}) {
+    const dlg = activateDialog();
+    const done = license.pro;
+    $("#activateForm").hidden = done;
+    $("#activateDone").hidden = !done;
+    if (done && license.record) {
+      $("#activeLede").textContent = `Unlocked for ${license.record.email}. Tailwind, token export, rulers and unlimited copies are on.`;
+    }
+    if (!done) {
+      if (prefill.paymentId) $("#actReceipt").value = prefill.paymentId;
+      $("#activateLede").innerHTML = prefill.paymentId
+        ? "<b>Payment received, thank you!</b> Enter the email you paid with to activate Pro on this computer."
+        : "Enter the email you paid with and your Razorpay payment ID (<code>pay_…</code> from your receipt).";
+      $("#actErr").hidden = true;
+    }
+    $("#deviceId").textContent = DEVICE;
+    if (!dlg.open) dlg.showModal();
+    setTimeout(() => {
+      const f = done ? null : prefill.paymentId ? $("#actEmail") : $("#actEmail").value ? $("#actReceipt") : $("#actEmail");
+      if (f) f.focus();
+    }, 30);
+  }
+
+  function openUpgrade(what) {
+    const labels = {
+      tailwind: ["Tailwind", "Copy every Tailwind class in one click, in v3 or v4. Plus token export, Alt rulers, the asset grabber and unlimited CSS copies."],
+      tokens: [":root, JSON & @theme export", "Export the full design system as :root variables, JSON tokens or a Tailwind v4 @theme block. Plus 1-click Tailwind and unlimited copies."],
+      quota: ["unlimited CSS copies", "You've used today's 5 free CSS copies. Lifetime Pro removes the limit and adds 1-click Tailwind and token export."],
+      assets: ["the asset grabber", "Download any SVG or image inside an element, with colours resolved. Plus 1-click Tailwind and token export."],
+      rulers: ["Alt distance rulers", "Measure the gap between any two elements. Plus 1-click Tailwind and token export."]
+    };
+    const [w, l] = labels[what] || labels.tailwind;
+    $("#upgradeWhat").textContent = w;
+    $("#upgradeLede").textContent = l;
+    $("#upgradeDialog").showModal();
+  }
+
+  function initDialogs() {
+    $("#planPill").addEventListener("click", () => (license.pro ? openActivate() : $("#pricing").scrollIntoView()));
+    $$("[data-open-activate]").forEach((b) =>
+      b.addEventListener("click", () => {
+        if ($("#upgradeDialog").open) $("#upgradeDialog").close();
+        openActivate();
+      })
+    );
+    document.addEventListener("click", (e) => {
+      const up = e.target.closest("[data-upgrade]");
+      if (up) openUpgrade(up.dataset.upgrade);
+    });
+    $$(".dialog").forEach((d) =>
+      d.addEventListener("click", (e) => {
+        if (e.target === d) d.close(); // backdrop click
+      })
+    );
+
+    $("#activateFormEl").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = $("#actSubmit");
+      const err = $("#actErr");
+      btn.disabled = true;
+      btn.textContent = "Verifying…";
+      const res = await activate($("#actEmail").value, $("#actReceipt").value);
+      btn.disabled = false;
+      btn.textContent = "Activate on this computer";
+      if (!res.ok) {
+        err.textContent = res.error;
+        err.hidden = false;
+        return;
+      }
+      err.hidden = true;
+      openActivate();
+      toast("Lifetime Pro activated ✦", "ok");
+    });
+    $("#deactivateBtn").addEventListener("click", () => {
+      if (!confirm("Remove the Pro license from this browser? You can activate again with your payment ID.")) return;
+      deactivate();
+      activateDialog().close();
+      toast("License removed from this browser");
+    });
+  }
+
+  // Returning from Razorpay: prefill the payment ID, ask for the email. No auto-unlock.
+  function handleCheckoutReturn() {
+    const params = new URLSearchParams(location.search);
+    const pid = (params.get("razorpay_payment_id") || params.get("payment_id") || "").trim();
+    const hadParams = ["razorpay_payment_id", "payment_id", "razorpay_payment_link_id", "razorpay_payment_link_reference_id", "razorpay_payment_link_status", "razorpay_signature"].some((k) => params.has(k));
+    if (hadParams) {
+      ["razorpay_payment_id", "payment_id", "razorpay_payment_link_id", "razorpay_payment_link_reference_id", "razorpay_payment_link_status", "razorpay_signature"].forEach((k) => params.delete(k));
+      const q = params.toString();
+      history.replaceState(null, "", location.pathname + (q ? "?" + q : "") + location.hash);
+    }
+    if (pid && !license.pro) {
+      openActivate({ paymentId: verifyRazorpayPaymentId(pid) ? pid : "" });
+      return true;
+    }
+    return false;
+  }
+
+  function handleHash() {
+    if (location.hash === "#activate") openActivate();
+  }
+
+  // ===================================================================== daily quota
+  function today() {
+    const d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function quotaUsed() {
+    try {
+      const q = JSON.parse(store.get(KEYS.quota) || "null");
+      if (q && q.date === today()) return Math.min(SITE.dailyFreeCssCopies, Math.max(0, parseInt(q.used, 10) || 0));
+    } catch (e) {}
+    return 0;
+  }
+  function quotaLeft() {
+    return Math.max(0, SITE.dailyFreeCssCopies - quotaUsed());
+  }
+  function consumeQuota() {
+    const used = quotaUsed() + 1;
+    store.set(KEYS.quota, JSON.stringify({ date: today(), used }));
+    renderQuota();
+  }
+  function renderQuota() {
+    const pill = $("#quotaPill");
+    if (!pill) return;
+    if (license.pro) {
+      pill.innerHTML = "<b>∞</b> Pro · unlimited copies";
+      pill.classList.remove("is-empty");
+      return;
+    }
+    const left = quotaLeft();
+    pill.innerHTML = `<b>${left}</b>/${SITE.dailyFreeCssCopies} CSS copies today`;
+    pill.classList.toggle("is-empty", left === 0);
+  }
+
+  // ===================================================================== CSS syntax highlight
+  function highlightCss(selector, body) {
+    const lines = body.split("\n").filter(Boolean).map((l) => {
+      const i = l.indexOf(":");
+      if (i < 0) return "  " + esc(l);
+      return `  <span class="c-prop">${esc(l.slice(0, i))}</span><span class="c-punc">:</span><span class="c-val">${esc(l.slice(i + 1).replace(/;$/, ""))}</span><span class="c-punc">;</span>`;
+    });
+    return `<span class="c-sel">${esc(selector)}</span> <span class="c-punc">{</span>\n${lines.join("\n")}\n<span class="c-punc">}</span>`;
+  }
+
+  function twChipsHtml(res, pro) {
+    const chips = res.classes.map((c) => `<span class="tw-cls${/\[/.test(c) ? " arb" : ""}">${esc(c)}</span>`).join("");
+    const hidden = res.total - res.classes.length;
+    const lock = !pro && hidden > 0 ? `<button type="button" class="tw-lock" data-upgrade="tailwind">🔒 +${hidden} more · PRO</button>` : "";
+    return chips + lock;
+  }
+
+  // ===================================================================== studio (live HUD)
+  const studio = {
+    ready: false,
+    hover: null,
+    locked: null,
+    measure: null,
+    alt: false,
+    rulers: false,
+    active: false,
+    tab: "css",
+    tw: "v3",
+    pointer: { x: 0, y: 0 },
+    frame: 0,
+    lastEl: null,
+    lastSnap: null
+  };
+
+  function inspectTarget(node) {
+    const canvas = $("#canvas");
+    if (!node || !(node instanceof Element) || !canvas.contains(node)) return null;
+    // Inner SVG parts (path, circle…) resolve to the outermost <svg>, like the extension's asset grabber.
+    if (node instanceof SVGElement && !(node instanceof SVGSVGElement)) {
+      let svg = node.ownerSVGElement;
+      while (svg && svg.ownerSVGElement) svg = svg.ownerSVGElement;
+      return svg || node;
+    }
+    return node;
+  }
+
+  function label(el) {
+    const tag = el.tagName.toLowerCase();
+    const cls = typeof el.className === "string" ? el.className.trim().split(/\s+/).filter(Boolean).slice(0, 2) : (el.getAttribute("class") || "").trim().split(/\s+/).filter(Boolean).slice(0, 2);
+    return tag + (cls.length ? "." + cls.join(".") : "");
+  }
+
+  function effectiveBg(el) {
+    let n = el;
+    while (n && n.nodeType === 1) {
+      const c = StyleSnapColor.parse(getComputedStyle(n).backgroundColor);
+      if (c && c.a >= 0.99) return c;
+      n = n.parentElement;
+    }
+    return StyleSnapColor.parse("#06050B");
+  }
+
+  function colorFact(c) {
+    if (!c || c.a <= 0) return '<span class="tw">transparent</span>';
+    const n = StyleSnapColor.nearestTailwind(c);
+    const a = c.a < 1 ? ` <span class="tw">${Math.round(c.a * 100)}%</span>` : "";
+    return `<span class="sw" style="background:${StyleSnapColor.css(c)}"></span>${StyleSnapColor.hex(c)}${a}${n && n.exact ? ` <span class="tw">${esc(n.name)}</span>` : ""}`;
+  }
+
+  function relRect(el) {
+    const w = $("#canvasWrap").getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    return { x: r.left - w.left, y: r.top - w.top, w: r.width, h: r.height, r: r.right - w.left, b: r.bottom - w.top };
+  }
+
+  function place(node, x, y, w, h) {
+    node.style.transform = `translate(${x}px, ${y}px)`;
+    node.style.width = Math.max(0, w) + "px";
+    node.style.height = Math.max(0, h) + "px";
+  }
+
+  function drawBoxModel(el) {
+    const ov = $("#overlay");
+    if (!el) {
+      ov.classList.remove("on");
+      return;
+    }
+    const cs = getComputedStyle(el);
+    const p = (k) => parseFloat(cs[k]) || 0;
+    const r = relRect(el);
+    const m = [p("marginTop"), p("marginRight"), p("marginBottom"), p("marginLeft")];
+    const b = [p("borderTopWidth"), p("borderRightWidth"), p("borderBottomWidth"), p("borderLeftWidth")];
+    const pd = [p("paddingTop"), p("paddingRight"), p("paddingBottom"), p("paddingLeft")];
+    const mp = m.map((v) => Math.max(0, v));
+    const band = (node, widths) => (node.style.borderWidth = widths.map((v) => v + "px").join(" "));
+    const mNode = $(".ov-margin");
+    place(mNode, r.x - mp[3], r.y - mp[0], r.w + mp[1] + mp[3], r.h + mp[0] + mp[2]);
+    band(mNode, mp);
+    place($(".ov-border"), r.x, r.y, r.w, r.h);
+    band($(".ov-border"), b);
+    place($(".ov-padding"), r.x + b[3], r.y + b[0], r.w - b[1] - b[3], r.h - b[0] - b[2]);
+    band($(".ov-padding"), pd);
+    place($(".ov-content"), r.x + b[3] + pd[3], r.y + b[0] + pd[0], r.w - b[1] - b[3] - pd[1] - pd[3], r.h - b[0] - b[2] - pd[0] - pd[2]);
+    ov.classList.add("on");
+  }
+
+  function drawLock() {
+    const ov = $("#overlay");
+    if (!studio.locked || !studio.locked.isConnected) {
+      ov.classList.remove("locked");
+      return;
+    }
+    const r = relRect(studio.locked);
+    place($(".ov-lock"), r.x - 3, r.y - 3, r.w + 6, r.h + 6);
+    ov.classList.add("locked");
+  }
+
+  // Figma-style distance rulers between the locked element (A) and the target (B).
+  function drawRulers() {
+    const svg = $("#rulers");
+    const target = studio.hover && studio.hover !== studio.locked ? studio.hover : studio.measure;
+    const on = (studio.alt || studio.rulers) && studio.locked && target && target !== studio.locked;
+    if (!on) {
+      svg.innerHTML = "";
+      return;
+    }
+    const A = relRect(studio.locked);
+    const B = relRect(target);
+    const parts = [`<rect class="tgt" x="${B.x}" y="${B.y}" width="${B.w}" height="${B.h}"/>`];
+    const lbl = (x, y, n) => {
+      const t = String(Math.round(n * 10) / 10);
+      const w = t.length * 6.6 + 10;
+      parts.push(`<rect class="lbl" x="${x - w / 2}" y="${y - 9}" width="${w}" height="18" rx="4"/><text x="${x}" y="${y + 4}" text-anchor="middle">${t}</text>`);
+    };
+    const line = (x1, y1, x2, y2, cls = "") => parts.push(`<line class="${cls}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
+    const contains = (o, i) => i.x >= o.x - 0.5 && i.y >= o.y - 0.5 && i.r <= o.r + 0.5 && i.b <= o.b + 0.5;
+
+    if (contains(A, B) || contains(B, A)) {
+      const outer = contains(A, B) ? A : B;
+      const inner = outer === A ? B : A;
+      const cx = inner.x + inner.w / 2;
+      const cy = inner.y + inner.h / 2;
+      [[cx, outer.y, cx, inner.y, inner.y - outer.y], [cx, inner.b, cx, outer.b, outer.b - inner.b], [outer.x, cy, inner.x, cy, inner.x - outer.x], [inner.r, cy, outer.r, cy, outer.r - inner.r]].forEach(([x1, y1, x2, y2, d]) => {
+        if (d > 0.5) {
+          line(x1, y1, x2, y2);
+          lbl((x1 + x2) / 2, (y1 + y2) / 2, d);
+        }
+      });
+    } else {
+      // horizontal gap
+      const hGap = B.x >= A.r ? [A.r, B.x] : B.r <= A.x ? [B.r, A.x] : null;
+      if (hGap) {
+        const top = Math.max(A.y, B.y);
+        const bot = Math.min(A.b, B.b);
+        const y = top < bot ? (top + bot) / 2 : A.y + A.h / 2;
+        line(hGap[0], y, hGap[1], y);
+        if (!(top < bot)) {
+          const bx = B.x >= A.r ? B.x : B.r;
+          line(bx, y, bx, y < B.y ? B.y : B.b, "ext");
+        }
+        lbl((hGap[0] + hGap[1]) / 2, y - (top < bot ? 0 : 0), hGap[1] - hGap[0]);
+      }
+      // vertical gap
+      const vGap = B.y >= A.b ? [A.b, B.y] : B.b <= A.y ? [B.b, A.y] : null;
+      if (vGap) {
+        const left = Math.max(A.x, B.x);
+        const right = Math.min(A.r, B.r);
+        const x = left < right ? (left + right) / 2 : A.x + A.w / 2;
+        line(x, vGap[0], x, vGap[1]);
+        if (!(left < right)) {
+          const by = B.y >= A.b ? B.y : B.b;
+          line(x, by, x < B.x ? B.x : B.r, by, "ext");
+        }
+        lbl(x, (vGap[0] + vGap[1]) / 2, vGap[1] - vGap[0]);
+      }
+      if (!hGap && !vGap) {
+        // Overlapping boxes: offsets between matching edges.
+        const dx = B.x - A.x;
+        const dy = B.y - A.y;
+        if (Math.abs(dy) > 0.5) {
+          line(B.x + 6, Math.min(A.y, B.y), B.x + 6, Math.max(A.y, B.y));
+          lbl(B.x + 6, (A.y + B.y) / 2, Math.abs(dy));
+        }
+        if (Math.abs(dx) > 0.5) {
+          line(Math.min(A.x, B.x), B.y + 6, Math.max(A.x, B.x), B.y + 6);
+          lbl((A.x + B.x) / 2, B.y + 6, Math.abs(dx));
+        }
+      }
+    }
+    svg.innerHTML = parts.join("");
+  }
+
+  function drawTip() {
+    const tip = $("#tip");
+    const el = studio.hover;
+    if (!el || !studio.active || studio.pointerType !== "mouse") {
+      tip.hidden = true;
+      return;
+    }
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    const c = StyleSnapColor.parse(cs.color);
+    const fam = (cs.fontFamily.split(",")[0] || "").replace(/["']/g, "");
+    tip.innerHTML = `<span class="tt-tag">${esc(label(el))}</span> <span class="tt-dim">${Math.round(r.width)}×${Math.round(r.height)}</span><br><span class="tt-sw" style="background:${c ? StyleSnapColor.css(c) : "transparent"}"></span>${esc(fam)} ${esc(cs.fontSize)} · ${esc(cs.fontWeight)}`;
+    tip.hidden = false;
+    const wrap = $("#canvasWrap").getBoundingClientRect();
+    const tw = tip.offsetWidth;
+    const th = tip.offsetHeight;
+    let x = studio.pointer.x - wrap.left + 16;
+    let y = studio.pointer.y - wrap.top + 18;
+    if (x + tw > wrap.width - 6) x = studio.pointer.x - wrap.left - tw - 12;
+    if (y + th > wrap.height - 6) y = studio.pointer.y - wrap.top - th - 12;
+    tip.style.transform = `translate(${Math.max(4, x)}px, ${Math.max(4, y)}px)`;
+  }
+
+  function renderHud(force) {
+    const el = studio.locked || studio.hover;
+    $("#hudState").textContent = studio.locked ? "LOCKED ★" : "HOVER";
+    $("#hudState").classList.toggle("locked", !!studio.locked);
+    if (!el) return;
+    if (!force && el === studio.lastEl) return;
+    studio.lastEl = el;
+    const snap = StyleSnapCSS.snapshot(el);
+    studio.lastSnap = snap;
+    const s = snap.style;
+    const r = el.getBoundingClientRect();
+    $("#hudTag").textContent = "<" + label(el) + ">";
+    $("#hudMeta").textContent = `${Math.round(r.width * 10) / 10} × ${Math.round(r.height * 10) / 10} · ${s.display}${s.position !== "static" ? " · " + s.position : ""}`;
+
+    const fg = StyleSnapColor.parse(s.color);
+    const bgOwn = StyleSnapColor.parse(s.backgroundColor);
+    const bgEff = effectiveBg(el);
+    $("#fText").innerHTML = colorFact(fg);
+    $("#fBg").innerHTML = bgOwn && bgOwn.a > 0 ? colorFact(bgOwn) : /gradient/.test(s.backgroundImage) ? "gradient" : `<span class="tw">inherits</span> ${StyleSnapColor.hex(bgEff)}`;
+    const fam = StyleSnapCSS.firstFamily(s.fontFamily);
+    $("#fFont").textContent = `${fam} ${Math.round(parseFloat(s.fontSize))}/${s.lineHeight === "normal" ? "n" : Math.round(parseFloat(s.lineHeight))} · ${s.fontWeight}`;
+    if (fg && bgEff) {
+      const solidFg = fg.a < 1 ? { r: Math.round(fg.r * fg.a + bgEff.r * (1 - fg.a)), g: Math.round(fg.g * fg.a + bgEff.g * (1 - fg.a)), b: Math.round(fg.b * fg.a + bgEff.b * (1 - fg.a)), a: 1 } : fg;
+      const ratio = StyleSnapColor.contrast(solidFg, bgEff);
+      const grade = ratio >= 7 ? ["AAA", "ok"] : ratio >= 4.5 ? ["AA", "ok"] : ratio >= 3 ? ["AA large", "warn"] : ["Fail", "bad"];
+      $("#fContrast").innerHTML = `${ratio.toFixed(2)}:1 <span class="${grade[1]}">${grade[0]}</span>`;
+    }
+    renderTab();
+  }
+
+  function renderTab() {
+    const el = studio.locked || studio.hover;
+    const code = $("#hudCode");
+    const box = $("#hudBox");
+    const assets = $("#hudAssets");
+    code.hidden = studio.tab === "box" || studio.tab === "assets";
+    box.hidden = studio.tab !== "box";
+    assets.hidden = studio.tab !== "assets";
+    if (!el || !studio.lastSnap) return;
+    const snap = studio.lastSnap;
+    if (studio.tab === "css") {
+      const body = StyleSnapCSS.toCleanCss(snap);
+      code.innerHTML = body ? highlightCss("." + (label(el).split(".")[1] || label(el)), body) : '<span class="c-dim">/* No non-default styles */</span>';
+    } else if (studio.tab === "tw") {
+      const res = StyleSnapTailwind.toTailwind(snap, { version: studio.tw, limit: license.pro ? undefined : SITE.freeTailwindPreview });
+      code.innerHTML = `<div>${twChipsHtml(res, license.pro) || '<span class="c-dim">No classes needed</span>'}</div><span class="tw-note">${res.total} classes · Tailwind ${studio.tw}${license.pro ? "" : " · free preview shows " + SITE.freeTailwindPreview}</span>`;
+    } else if (studio.tab === "box") {
+      renderBox(el, snap);
+    } else if (studio.tab === "assets") {
+      renderAssets(el);
+    }
+  }
+
+  function renderBox(el, snap) {
+    const s = snap.style;
+    const n = (v) => Math.round((parseFloat(v) || 0) * 10) / 10;
+    const r = el.getBoundingClientRect();
+    const bw = [n(s.borderTopWidth), n(s.borderRightWidth), n(s.borderBottomWidth), n(s.borderLeftWidth)];
+    const pd = [n(s.paddingTop), n(s.paddingRight), n(s.paddingBottom), n(s.paddingLeft)];
+    const cw = Math.round((r.width - bw[1] - bw[3] - pd[1] - pd[3]) * 10) / 10;
+    const ch = Math.round((r.height - bw[0] - bw[2] - pd[0] - pd[2]) * 10) / 10;
+    const ring = (cls, name, v, inner) =>
+      `<div class="bm ${cls}"><span class="bm-lbl">${name}</span><span class="bm-t">${v[0] || "–"}</span><span class="bm-r">${v[1] || "–"}</span><span class="bm-bt">${v[2] || "–"}</span><span class="bm-l">${v[3] || "–"}</span>${inner}</div>`;
+    const html = ring("bm-m", "margin", [n(s.marginTop), n(s.marginRight), n(s.marginBottom), n(s.marginLeft)], ring("bm-b", "border", bw, ring("bm-p", "padding", pd, `<div class="bm-c">${cw} × ${ch}</div>`)));
+    const radius = [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius].map(n);
+    const gap = /flex|grid/.test(s.display) ? `${n(s.rowGap)} / ${n(s.columnGap)}` : "–";
+    $("#hudBox").innerHTML = html + `<div class="bm-extra"><div><span>radius</span>${radius.every((x) => x === radius[0]) ? radius[0] : radius.join(" ")}</div><div><span>gap (row / col)</span>${gap}</div><div><span>box-sizing</span>${esc(s.boxSizing)}</div><div><span>z-index</span>${esc(s.zIndex)}</div></div>`;
+  }
+
+  function outermostSvg(el) {
+    let svg = el instanceof SVGSVGElement ? el : el.ownerSVGElement;
+    while (svg && svg.ownerSVGElement) svg = svg.ownerSVGElement;
+    return svg;
+  }
+  function serializeSvg(svg) {
+    const clone = svg.cloneNode(true);
+    clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    const r = svg.getBoundingClientRect();
+    if (!clone.getAttribute("width") && r.width) clone.setAttribute("width", Math.round(r.width));
+    if (!clone.getAttribute("height") && r.height) clone.setAttribute("height", Math.round(r.height));
+    const color = StyleSnapColor.parse(getComputedStyle(svg).color);
+    if (color) clone.style.color = StyleSnapColor.css(color);
+    return new XMLSerializer().serializeToString(clone);
+  }
+  function collectAssets(el) {
+    const out = [];
+    const svgs = [];
+    const own = outermostSvg(el);
+    if (own) svgs.push(own);
+    el.querySelectorAll("svg").forEach((s) => !s.ownerSVGElement && !svgs.includes(s) && svgs.push(s));
+    svgs.forEach((svg, i) => out.push({ kind: "svg", node: svg, label: svg.getAttribute("aria-label") || `svg ${i + 1}` }));
+    const imgs = el instanceof HTMLImageElement ? [el] : Array.from(el.querySelectorAll("img"));
+    imgs.forEach((im) => out.push({ kind: "img", node: im, url: im.currentSrc || im.src, label: `${im.naturalWidth || "?"}×${im.naturalHeight || "?"}${im.alt ? " · " + im.alt : ""}` }));
+    return out.slice(0, 12);
+  }
+  let currentAssets = [];
+  function renderAssets(el) {
+    const box = $("#hudAssets");
+    currentAssets = collectAssets(el);
+    if (!currentAssets.length) {
+      box.innerHTML = '<p class="empty-note">No icons or images in this element. Try the Nebula logo, the avatar or the "New project" button.</p>';
+      return;
+    }
+    box.innerHTML = currentAssets
+      .map((a, i) => {
+        const prev = a.kind === "svg" ? serializeSvg(a.node) : `<img src="${esc(a.url)}" alt="">`;
+        const size = a.kind === "svg" ? `${Math.round(a.node.getBoundingClientRect().width)}×${Math.round(a.node.getBoundingClientRect().height)} · SVG` : a.label;
+        return `<div class="asset"><div class="asset-prev">${prev}</div><div class="asset-info"><b>${esc(a.kind === "svg" ? a.label : "image")}</b>${esc(size)}</div><button type="button" class="btn btn-soft btn-sm" data-asset="${i}">${license.pro ? "Download" : "Download <span class='lk'>PRO</span>"}</button></div>`;
+      })
+      .join("");
+  }
+
+  function onAssetClick(e) {
+    const b = e.target.closest("[data-asset]");
+    if (!b) return;
+    if (!license.pro) return openUpgrade("assets");
+    const a = currentAssets[+b.dataset.asset];
+    if (!a) return;
+    if (a.kind === "svg") download(`nebula-icon-${+b.dataset.asset + 1}.svg`, serializeSvg(a.node), "image/svg+xml");
+    else {
+      const link = document.createElement("a");
+      link.href = a.url;
+      link.download = "nebula-asset.svg";
+      link.click();
+    }
+    toast("Asset downloaded", "ok");
+  }
+
+  function frame() {
+    studio.frame = 0;
+    const el = studio.locked || studio.hover;
+    drawBoxModel(el && el.isConnected ? el : null);
+    drawLock();
+    drawRulers();
+    drawTip();
+    renderHud(false);
+  }
+  function requestFrame() {
+    if (!studio.frame) studio.frame = requestAnimationFrame(frame);
+  }
+  studio.refresh = () => {
+    studio.lastEl = null;
+    renderHud(true);
+    requestFrame();
+  };
+
+  function lock(el) {
+    studio.locked = el;
+    studio.measure = null;
+    studio.lastEl = null;
+    if (el) $("#canvasHint").innerHTML = studio.pointerType === "mouse" ? "Locked · hold <kbd>Alt</kbd> and hover another element to measure · <kbd>Esc</kbd> to unlock" : "Locked · turn on 📏 Rulers and tap another element to measure";
+    else $("#canvasHint").innerHTML = studio.pointerType === "mouse" || !studio.pointerType ? "Hover to inspect · Click to lock · <kbd>Alt</kbd> to measure" : "Tap to lock · turn on 📏 Rulers, then tap another element to measure";
+    requestFrame();
+  }
+
+  async function copyCss() {
+    const el = studio.locked || studio.hover;
+    if (!el || !studio.lastSnap) return toast("Hover or lock an element first", "warn");
+    if (!license.pro && quotaLeft() <= 0) return openUpgrade("quota");
+    const body = StyleSnapCSS.toCleanCss(studio.lastSnap);
+    const css = `.${label(el).split(".")[1] || label(el)} {\n${body.split("\n").filter(Boolean).map((l) => "  " + l).join("\n")}\n}\n`;
+    if (!(await copyText(css))) return toast("Clipboard blocked by the browser", "warn");
+    if (!license.pro) consumeQuota();
+    toast(license.pro ? "Clean CSS copied" : `Clean CSS copied · ${quotaLeft()} free left today`, "ok");
+  }
+
+  async function copyTailwind() {
+    if (!license.pro) return openUpgrade("tailwind");
+    if (!studio.lastSnap) return toast("Hover or lock an element first", "warn");
+    const res = StyleSnapTailwind.toTailwind(studio.lastSnap, { version: studio.tw });
+    if (await copyText(res.classes.join(" "))) toast(`${res.classes.length} Tailwind ${studio.tw} classes copied`, "ok");
+  }
+
+  function setTab(tab) {
+    studio.tab = tab;
+    $$(".hud .hud-tab").forEach((b) => {
+      const on = b.dataset.tab === tab;
+      b.classList.toggle("is-on", on);
+      b.setAttribute("aria-selected", String(on));
+    });
+    renderTab();
+  }
+
+  function setTw(v, persist = true) {
+    studio.tw = v;
+    conv.tw = v;
+    $$("[data-tw]").forEach((b) => {
+      b.classList.toggle("is-on", b.dataset.tw === v);
+      b.setAttribute("aria-pressed", String(b.dataset.tw === v));
+    });
+    $$("[data-conv-tw]").forEach((b) => {
+      b.classList.toggle("is-on", b.dataset.convTw === v);
+      b.setAttribute("aria-pressed", String(b.dataset.convTw === v));
+    });
+    $("#convVer").textContent = v;
+    if (persist) store.set(KEYS.tw, v);
+    renderTab();
+    conv.run();
+  }
+
+  function initStudio() {
+    const canvas = $("#canvas");
+    const app = $("#studioApp");
+    const wrap = $("#canvasWrap");
+
+    wrap.addEventListener("pointermove", (e) => {
+      studio.pointerType = e.pointerType;
+      studio.pointer.x = e.clientX;
+      studio.pointer.y = e.clientY;
+      if (e.pointerType !== "mouse") return;
+      studio.alt = e.altKey;
+      const el = inspectTarget(e.target);
+      if (el !== studio.hover) {
+        studio.hover = el;
+      }
+      requestFrame();
+    });
+    wrap.addEventListener("pointerleave", () => {
+      studio.hover = null;
+      requestFrame();
+    });
+    canvas.addEventListener("click", (e) => {
+      e.preventDefault();
+      const el = inspectTarget(e.target);
+      if (!el) return;
+      if (studio.locked && el !== studio.locked && (studio.alt || studio.rulers)) {
+        studio.measure = el;
+        if (!studio.alt && studio.pointerType !== "mouse") studio.hover = null;
+        requestFrame();
+        return;
+      }
+      lock(studio.locked === el ? null : el);
+      if (studio.pointerType !== "mouse") studio.hover = null;
+    });
+
+    app.addEventListener("pointerenter", () => (studio.active = true));
+    app.addEventListener("pointerleave", () => {
+      studio.active = false;
+      requestFrame();
+    });
+    app.addEventListener("focusin", () => (studio.active = true));
+
+    document.addEventListener("keydown", (e) => {
+      if (!studio.active || document.querySelector("dialog[open]")) return;
+      const t = e.target;
+      if (t && (t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && !canvas.contains(t)) || t.isContentEditable)) return;
+      if (e.key === "Alt") {
+        studio.alt = true;
+        e.preventDefault();
+        requestFrame();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      const base = studio.locked || studio.hover;
+      const inCanvas = (n) => n && canvas.contains(n) ? n : null;
+      let handled = true;
+      switch (k) {
+        case " ":
+          if (studio.locked) lock(null);
+          else if (studio.hover) lock(studio.hover);
+          else handled = false;
+          break;
+        case "Escape":
+          if (studio.locked) lock(null);
+          else handled = false;
+          break;
+        case "c": copyCss(); break;
+        case "t": copyTailwind(); break;
+        case "ArrowUp": {
+          const p = base && base.parentElement;
+          if (p && canvas.contains(p)) lock(p);
+          else if (base === canvas) handled = true;
+          else handled = !!base;
+          break;
+        }
+        case "ArrowDown": {
+          const c = inspectTarget(base && base.firstElementChild);
+          if (c) lock(c);
+          else handled = !!base;
+          break;
+        }
+        case "ArrowLeft": {
+          const s = inspectTarget(studio.locked && studio.locked.previousElementSibling);
+          if (inCanvas(s)) lock(s);
+          else handled = !!studio.locked;
+          break;
+        }
+        case "ArrowRight": {
+          const s = inspectTarget(studio.locked && studio.locked.nextElementSibling);
+          if (inCanvas(s)) lock(s);
+          else handled = !!studio.locked;
+          break;
+        }
+        default:
+          handled = false;
+      }
+      if (handled) e.preventDefault();
+    });
+    document.addEventListener("keyup", (e) => {
+      if (e.key === "Alt") {
+        studio.alt = false;
+        requestFrame();
+      }
+    });
+    window.addEventListener("blur", () => {
+      studio.alt = false;
+      requestFrame();
+    });
+    window.addEventListener("resize", requestFrame, { passive: true });
+    window.addEventListener("scroll", () => studio.active && requestFrame(), { passive: true });
+
+    $("#rulerToggle").addEventListener("click", (e) => {
+      studio.rulers = !studio.rulers;
+      e.currentTarget.setAttribute("aria-pressed", String(studio.rulers));
+      e.currentTarget.classList.toggle("is-on", studio.rulers);
+      if (studio.rulers && !studio.locked) toast("Lock an element first, then point at another to measure");
+      if (!studio.rulers) studio.measure = null;
+      requestFrame();
+    });
+
+    $$(".hud .hud-tab").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
+    $$("[data-tw]").forEach((b) => b.addEventListener("click", () => setTw(b.dataset.tw)));
+    $("#copyCssBtn").addEventListener("click", copyCss);
+    $("#copyTwBtn").addEventListener("click", copyTailwind);
+    $("#hudAssets").addEventListener("click", onAssetClick);
+
+    if (window.matchMedia && matchMedia("(hover: none)").matches) {
+      studio.pointerType = "touch";
+      $("#canvasHint").textContent = "Tap to lock · turn on 📏 Rulers, then tap another element to measure";
+    }
+    // Start with something on screen: the primary button, unlocked.
+    studio.ready = true;
+    studio.hover = $(".nb-btn");
+    renderHud(true);
+    studio.hover = null;
+    studio.lastEl = $(".nb-btn");
+  }
+
+  // ===================================================================== converter
+  const PRESETS = {
+    button: "display: inline-flex;\nalign-items: center;\ngap: 8px;\npadding: 12px 24px;\nbackground-color: #7c3aed;\ncolor: #ffffff;\nfont-size: 14px;\nline-height: 20px;\nfont-weight: 600;\nborder-radius: 12px;\nbox-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);",
+    card: "padding: 24px;\nborder-radius: 16px;\nbackground-color: rgba(255, 255, 255, 0.05);\nborder: 1px solid rgba(255, 255, 255, 0.1);\nbackdrop-filter: blur(16px);\ncolor: #f1f5f9;\nmax-width: 448px;",
+    flex: "display: flex;\nflex-direction: row;\njustify-content: space-between;\nalign-items: center;\ngap: 16px;\npadding: 16px 32px;\nborder-bottom: 1px solid #e5e7eb;\nbackground-color: #ffffff;",
+    grid: "display: grid;\ngrid-template-columns: repeat(3, minmax(0, 1fr));\ngap: 24px;\npadding: 40px;\nmargin: 0 auto;\nmax-width: 1152px;",
+    type: "font-size: 48px;\nline-height: 1;\nfont-weight: 800;\nletter-spacing: -0.025em;\ncolor: #0f172a;\ntext-align: center;\nmargin-bottom: 24px;\ntext-transform: uppercase;"
+  };
+  const conv = { ready: false, tw: "v3", timer: 0, last: null };
+
+  conv.run = function () {
+    if (!conv.ready) return;
+    const input = $("#convInput").value;
+    const target = $("#convTarget");
+    // Strip comments, selectors and braces so "button { … }" pastes work too.
+    let decls = input.replace(/\/\*[\s\S]*?\*\//g, "");
+    const inner = /\{([\s\S]*)\}/.exec(decls);
+    if (inner) decls = inner[1];
+    target.removeAttribute("style");
+    target.style.cssText = decls;
+    const applied = target.style.length;
+    const out = $("#convOut");
+    if (!applied) {
+      out.innerHTML = '<span class="c-dim">Paste CSS declarations like <code>padding: 16px;</code></span>';
+      $("#convStats").textContent = "";
+      conv.last = null;
+      return;
+    }
+    const snap = StyleSnapCSS.snapshot(target);
+    const full = StyleSnapTailwind.toTailwind(snap, { version: conv.tw });
+    conv.last = full.classes;
+    const shown = license.pro ? full : StyleSnapTailwind.toTailwind(snap, { version: conv.tw, limit: SITE.freeTailwindPreview });
+    out.innerHTML = twChipsHtml(shown, license.pro);
+    const arb = full.classes.filter((c) => /\[/.test(c)).length;
+    $("#convStats").textContent = `${full.total} classes · ${full.total - arb} standard · ${arb} arbitrary`;
+  };
+
+  function initConverter() {
+    const ta = $("#convInput");
+    ta.value = PRESETS.button;
+    ta.addEventListener("input", () => {
+      clearTimeout(conv.timer);
+      conv.timer = setTimeout(conv.run, 120);
+    });
+    $$("[data-preset]").forEach((b) =>
+      b.addEventListener("click", () => {
+        ta.value = PRESETS[b.dataset.preset];
+        $$("[data-preset]").forEach((x) => x.classList.toggle("is-on", x === b));
+        conv.run();
+      })
+    );
+    $$("[data-conv-tw]").forEach((b) => b.addEventListener("click", () => setTw(b.dataset.convTw)));
+    $("#convCopy").addEventListener("click", async () => {
+      if (!license.pro) return openUpgrade("tailwind");
+      if (!conv.last || !conv.last.length) return toast("Nothing to copy yet", "warn");
+      if (await copyText(conv.last.join(" "))) toast(`${conv.last.length} classes copied`, "ok");
+    });
+    $('[data-preset="button"]').classList.add("is-on");
+    conv.ready = true;
+    conv.run();
+  }
+
+  // ===================================================================== design tokens
+  const tokens = { scan: null, fmt: "root" };
+
+  function slug(s) {
+    return String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "font";
+  }
+  function quoteStack(stack) {
+    return String(stack || "")
+      .split(",")
+      .map((f) => f.trim().replace(/^["']|["']$/g, ""))
+      .filter(Boolean)
+      .map((f) => (/^(serif|sans-serif|monospace|system-ui|cursive|fantasy|ui-[a-z-]+|-apple-system|BlinkMacSystemFont)$/i.test(f) ? f : `"${f}"`))
+      .join(", ");
+  }
+  // Same output format as the extension popup (extension/popup.js tokensModel/buildRootCss/buildJson/buildTheme).
+  function tokensModel(scan) {
+    return {
+      colors: scan.colors.map((c) => ({ name: c.name, hex: c.hex.toLowerCase(), tailwind: c.tailwind })),
+      fonts: scan.fonts.slice(0, 3).map((f, i) => ({ name: i === 0 ? "sans" : i === 1 ? "display" : slug(f.name), family: f.name, stack: quoteStack(f.stack) })),
+      sizes: scan.typeScale,
+      radii: scan.radii,
+      spacing: scan.spacing,
+      shadows: scan.shadows
+    };
+  }
+  function buildRootCss(m, src) {
+    const L = [`/* Design tokens extracted by StyleSnap Pro from ${src} */`, ":root {"];
+    m.colors.forEach((c) => L.push(`  --color-${c.name}: ${c.hex};${c.tailwind ? ` /* ${c.tailwind} */` : ""}`));
+    m.fonts.forEach((f) => L.push(`  --font-${f.name}: ${f.stack};`));
+    m.sizes.forEach((s) => L.push(`  --text-${String(s).replace(".", "_")}: ${s / 16}rem; /* ${s}px */`));
+    m.radii.forEach((r, i) => L.push(`  --radius-${i + 1}: ${r}px;`));
+    m.spacing.forEach((s) => L.push(`  --space-${s}: ${s}px;`));
+    m.shadows.forEach((s, i) => L.push(`  --shadow-${i + 1}: ${s};`));
+    L.push("}");
+    return L.join("\n") + "\n";
+  }
+  function buildJson(m, src) {
+    const out = { $description: `Design tokens extracted by StyleSnap Pro from ${src}`, color: {}, fontFamily: {}, fontSize: {}, radius: {}, spacing: {}, shadow: {} };
+    m.colors.forEach((c) => (out.color[c.name] = { $type: "color", $value: c.hex, ...(c.tailwind ? { $extensions: { tailwind: c.tailwind } } : {}) }));
+    m.fonts.forEach((f) => (out.fontFamily[f.name] = { $type: "fontFamily", $value: f.stack.split(",").map((x) => x.trim().replace(/"/g, "")) }));
+    m.sizes.forEach((s) => (out.fontSize[String(s)] = { $type: "dimension", $value: `${s}px` }));
+    m.radii.forEach((r, i) => (out.radius[String(i + 1)] = { $type: "dimension", $value: `${r}px` }));
+    m.spacing.forEach((s) => (out.spacing[String(s)] = { $type: "dimension", $value: `${s}px` }));
+    m.shadows.forEach((s, i) => (out.shadow[String(i + 1)] = { $type: "shadow", $value: s }));
+    return JSON.stringify(out, null, 2) + "\n";
+  }
+  function buildTheme(m, src) {
+    const L = [`/* Tailwind CSS v4 theme extracted by StyleSnap Pro from ${src} */`, '@import "tailwindcss";', "", "@theme {"];
+    m.colors.forEach((c) => L.push(`  --color-${c.name}: ${c.hex};`));
+    m.fonts.forEach((f) => L.push(`  --font-${f.name}: ${f.stack};`));
+    m.radii.forEach((r, i) => L.push(`  --radius-brand-${i + 1}: ${r}px;`));
+    m.shadows.forEach((s, i) => L.push(`  --shadow-brand-${i + 1}: ${s};`));
+    L.push("}");
+    return L.join("\n") + "\n";
+  }
+  const SRC = "nebula.app (StyleSnap sample)";
+  function tokenText() {
+    const m = tokensModel(tokens.scan);
+    return tokens.fmt === "json" ? buildJson(m, SRC) : tokens.fmt === "theme" ? buildTheme(m, SRC) : buildRootCss(m, SRC);
+  }
+
+  tokens.render = function () {
+    const scan = tokens.scan;
+    if (!scan) return;
+    $("#palette").innerHTML = scan.colors
+      .slice(0, 12)
+      .map((c) => `<div class="pal"><i style="--c:${esc(c.hex)}"></i><span>${esc(c.hex.toUpperCase())}<small>${esc(c.tailwind || c.name)}</small></span></div>`)
+      .join("");
+    const text = tokenText();
+    const lines = text.split("\n");
+    const code = $("#tokenCode");
+    if (license.pro) {
+      code.textContent = text;
+      $("#tokenVeil").hidden = true;
+    } else {
+      code.textContent = lines.slice(0, 7).join("\n") + "\n";
+      $("#tokenVeil").hidden = false;
+    }
+    $("#scanMeta").textContent = `${scan.scanned} elements scanned in ${scan.ms} ms · ${scan.colors.length} colours · ${scan.fonts.length} font families · ${scan.typeScale.length} type sizes`;
+  };
+
+  function initTokens() {
+    $("#scanBtn").addEventListener("click", () => {
+      tokens.scan = StyleSnapScanner.scan({ root: $("#canvas"), maxNodes: 2000 });
+      tokens.render();
+      $("#scanBtn").textContent = "Scan again";
+    });
+    $$("[data-fmt]").forEach((b) =>
+      b.addEventListener("click", () => {
+        tokens.fmt = b.dataset.fmt;
+        $$("[data-fmt]").forEach((x) => {
+          x.classList.toggle("is-on", x === b);
+          x.setAttribute("aria-selected", String(x === b));
+        });
+        tokens.render();
+      })
+    );
+    $("#tokCopy").addEventListener("click", async () => {
+      if (!tokens.scan) return toast("Scan the sample app first", "warn");
+      if (!license.pro) return openUpgrade("tokens");
+      if (await copyText(tokenText())) toast("Tokens copied", "ok");
+    });
+    $("#tokDownload").addEventListener("click", () => {
+      if (!tokens.scan) return toast("Scan the sample app first", "warn");
+      if (!license.pro) return openUpgrade("tokens");
+      const ext = tokens.fmt === "json" ? ["nebula-tokens.json", "application/json"] : tokens.fmt === "theme" ? ["nebula-theme.css", "text/css"] : ["nebula-tokens.css", "text/css"];
+      download(ext[0], tokenText(), ext[1]);
+      toast("Downloaded " + ext[0], "ok");
+    });
+  }
+
+  // ===================================================================== legal tabs
+  function setLegal(which) {
+    $$("[data-legal]").forEach((b) => {
+      const on = b.dataset.legal === which;
+      b.classList.toggle("is-on", on);
+      b.setAttribute("aria-selected", String(on));
+    });
+    ["terms", "privacy", "refund"].forEach((k) => ($("#legal-" + k).hidden = k !== which));
+  }
+  function initLegal() {
+    $$("[data-legal]").forEach((b) => b.addEventListener("click", () => setLegal(b.dataset.legal)));
+    $$("[data-legal-link]").forEach((a) => a.addEventListener("click", () => setLegal(a.dataset.legalLink)));
+  }
+
+  // ===================================================================== boot
+  async function boot() {
+    $("#year").textContent = String(new Date().getFullYear());
+    applyPricing();
+    applyStoreLinks();
+    initDialogs();
+    initLegal();
+    const engineOk = window.StyleSnapCSS && window.StyleSnapTailwind && window.StyleSnapColor && window.StyleSnapScanner;
+    if (engineOk) {
+      const savedTw = store.get(KEYS.tw);
+      initStudio();
+      initConverter();
+      initTokens();
+      if (savedTw === "v4") setTw("v4", false);
+    } else {
+      $("#hudCode").textContent = "The inspector engine failed to load. Reload the page to try again.";
+    }
+    renderQuota();
+    await loadLicense();
+    if (!handleCheckoutReturn()) handleHash();
+    window.addEventListener("hashchange", handleHash);
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+})();
