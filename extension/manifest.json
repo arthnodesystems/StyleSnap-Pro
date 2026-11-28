@@ -12,7 +12,7 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://stylesnap-pro.vercel.app/*"],
+      "matches": ["https://stylesnappro.vercel.app/*"],
       "js": ["sync.js"],
       "run_at": "document_idle"
     }

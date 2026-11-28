@@ -5,7 +5,7 @@
 export const EXT_VERSION = "3.0.0";
 
 // Companion website (Vercel). Must match the origin in manifest.json -> content_scripts.matches.
-export const SITE_ORIGIN = "https://stylesnap-pro.vercel.app";
+export const SITE_ORIGIN = "https://stylesnappro.vercel.app";
 export const PRICING_URL = SITE_ORIGIN + "/#pricing";
 export const ACTIVATE_HELP_URL = SITE_ORIGIN + "/#activate";
 export const SUPPORT_EMAIL = "arthnodesystems@gmail.com";
