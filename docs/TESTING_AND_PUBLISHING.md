@@ -2,7 +2,7 @@
 
 ## 0. Before you start (2 minutes)
 
-- [ ] Confirm the website address. The extension expects `https://stylesnap-pro.vercel.app`. If yours is different, edit **both** `SITE_ORIGIN` in `extension/config.js` and `content_scripts.matches` in `extension/manifest.json`.
+- [ ] Website address: the extension uses the confirmed live domain `https://stylesnappro.vercel.app`. If it ever changes, edit **both** `SITE_ORIGIN` in `extension/config.js` and `content_scripts.matches` in `extension/manifest.json`.
 - [ ] Use Chrome 116 or newer (`chrome://settings/help`).
 
 ## 1. Load the unpacked extension

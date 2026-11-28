@@ -135,6 +135,6 @@ The remaining misses are things computed style cannot reveal: `inline-flex` insi
 
 ## 6. What still needs you (outside Phase 1)
 
-1. **Website origin.** v3.0.0 assumes `https://stylesnap-pro.vercel.app`. If the real domain differs, change `SITE_ORIGIN` in `extension/config.js` and the `matches` line in `manifest.json` (both must match).
+1. **Website origin.** v3.0.0 uses the confirmed live domain `https://stylesnappro.vercel.app`. If the domain ever changes, change `SITE_ORIGIN` in `extension/config.js` and the `matches` line in `manifest.json` (both must match).
 2. **Phase 3** builds `/api/verify-payment`, the dedicated Razorpay pages and the signing key, then sets `SERVER_VERIFICATION.enabled = true`. Contract: `docs/PHASE3_SERVER_CONTRACT.md`.
 3. **Revoke** the two leaked `TSPRO-…` keys everywhere they are still honoured (TableSnap).
