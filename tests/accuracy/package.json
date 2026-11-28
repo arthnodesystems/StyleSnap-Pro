@@ -1,0 +1,13 @@
+{
+  "name": "stylesnap-tailwind-accuracy",
+  "private": true,
+  "type": "module",
+  "description": "Compiles fixture.html with real Tailwind v3 and v4, then checks how many authored classes StyleSnap's converter reproduces from computed styles.",
+  "scripts": { "test": "node accuracy.mjs" },
+  "devDependencies": {
+    "tailwindcss": "3.4.17",
+    "tailwindcss4": "npm:tailwindcss@4.1.11",
+    "@tailwindcss/cli": "4.1.11",
+    "playwright": "1.63.0"
+  }
+}

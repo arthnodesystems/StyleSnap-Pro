@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>StyleSnap Pro</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="icons/icon48.png" alt="" class="logo" width="30" height="30" />
+      <div class="brand-text">
+        <div class="brand-row">
+          <h1>StyleSnap <span class="grad">Pro</span></h1>
+          <span id="planChip" class="chip chip-free">FREE</span>
+        </div>
+        <p class="sub">CSS, Tailwind &amp; design-token inspector</p>
+      </div>
+    </div>
+    <button id="launchBtn" class="btn-launch" title="Toggle the on-page HUD">
+      <span class="launch-dot"></span>Inspect page
+    </button>
+  </header>
+
+  <div id="banner" class="banner hidden" role="status"></div>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab on" data-tab="inspect" role="tab">Inspect</button>
+    <button class="tab" data-tab="system" role="tab">Design system</button>
+    <button class="tab" data-tab="pro" role="tab" id="proTabBtn">Go Pro</button>
+  </nav>
+
+  <main>
+    <!-- Inspect -->
+    <section id="panel-inspect" class="panel">
+      <div id="emptyState" class="empty">
+        <div class="empty-art" aria-hidden="true"><span></span><span></span><span></span></div>
+        <h2>Hover. Lock. Copy.</h2>
+        <p>Press <b>Inspect page</b> (or <kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd>), hover any element, then click or press <kbd>Space</kbd> to lock it. Your last locked element shows up here.</p>
+      </div>
+
+      <div id="lastCard" class="hidden">
+        <div class="elbar">
+          <code id="lastTag" class="eltag"></code>
+          <span id="lastDims" class="eldims"></span>
+        </div>
+        <div class="specs">
+          <div class="spec wide"><span class="k">Typography</span><span id="lastFont" class="v"></span></div>
+          <div class="spec"><span class="k">Text</span><span class="swrow"><i id="lastFgDot" class="dot"></i><span id="lastFg" class="v"></span></span></div>
+          <div class="spec"><span class="k">Fill</span><span class="swrow"><i id="lastBgDot" class="dot"></i><span id="lastBg" class="v"></span></span></div>
+          <div class="spec"><span class="k">Spacing</span><span id="lastSpacing" class="v"></span></div>
+          <div class="spec"><span class="k">Radius</span><span id="lastRadius" class="v"></span></div>
+        </div>
+
+        <div class="codecard">
+          <div class="codehead">
+            <span class="codetitle">Clean CSS</span>
+            <button id="copyCssBtn" class="btn-sm">Copy CSS</button>
+          </div>
+          <pre id="cssBox" class="code"></pre>
+          <div id="quotaRow" class="quota">
+            <span id="quotaText"></span>
+            <span class="bar"><i id="quotaBar"></i></span>
+          </div>
+        </div>
+
+        <div class="codecard">
+          <div class="codehead">
+            <span class="codetitle">Tailwind <span id="twVer" class="ver"></span> <span id="twLock" class="chip chip-pro">PRO</span></span>
+            <button id="copyTwBtn" class="btn-sm btn-accent">Copy Tailwind</button>
+          </div>
+          <pre id="twBox" class="code"></pre>
+        </div>
+        <p id="lastSource" class="muted tiny"></p>
+      </div>
+    </section>
+
+    <!-- Design system -->
+    <section id="panel-system" class="panel hidden">
+      <div class="sys-head">
+        <div>
+          <h2>Page design system</h2>
+          <p id="scanMeta" class="muted tiny">Scanning…</p>
+        </div>
+        <button id="rescanBtn" class="btn-sm">Rescan</button>
+      </div>
+
+      <div class="block">
+        <div class="block-title">Color palette <span class="muted tiny">click a swatch to copy</span></div>
+        <div id="palette" class="palette"></div>
+      </div>
+
+      <div class="block">
+        <div class="block-title">Typography</div>
+        <div id="fontList" class="fontlist"></div>
+        <div id="typeScale" class="chips"></div>
+      </div>
+
+      <div class="block two">
+        <div>
+          <div class="block-title">Radius</div>
+          <div id="radiusChips" class="chips"></div>
+        </div>
+        <div>
+          <div class="block-title">Spacing</div>
+          <div id="spacingChips" class="chips"></div>
+        </div>
+      </div>
+
+      <div class="block export">
+        <div class="block-title">Export tokens <span id="exportLock" class="chip chip-pro">PRO</span></div>
+        <div class="export-grid">
+          <button id="exportCssBtn" class="btn-export"><b>:root CSS</b><span>variables.css</span></button>
+          <button id="exportJsonBtn" class="btn-export"><b>Tokens JSON</b><span>W3C design tokens</span></button>
+          <button id="exportThemeBtn" class="btn-export"><b>Tailwind v4</b><span>@theme block</span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pro / license -->
+    <section id="panel-pro" class="panel hidden">
+      <div id="upgradeCard" class="upgrade">
+        <div class="upgrade-glow" aria-hidden="true"></div>
+        <h2>StyleSnap <span class="grad">Pro</span></h2>
+        <p class="lead">One payment. Every Pro tool, forever, on this computer.</p>
+        <ul class="perks">
+          <li><b>Unlimited</b> clean CSS copies</li>
+          <li><b>1-click Tailwind</b> v3 &amp; v4 classes</li>
+          <li><b>:root CSS, JSON &amp; @theme</b> token export</li>
+          <li><b>Alt distance rulers</b> between elements</li>
+          <li><b>SVG &amp; asset grabber</b></li>
+        </ul>
+        <div class="price-row">
+          <div class="price"><span id="priceLabel">$19</span><small id="priceNote">one-time · lifetime</small></div>
+          <button id="buyBtn" class="btn-buy">Unlock Pro</button>
+        </div>
+        <p class="muted tiny">Secure checkout by Razorpay. No subscription.</p>
+      </div>
+
+      <div id="licenseCard" class="license hidden">
+        <div class="license-badge">✦ Lifetime Pro active</div>
+        <dl>
+          <dt>Email</dt><dd id="licEmail"></dd>
+          <dt>Receipt</dt><dd id="licKind"></dd>
+          <dt>Activated</dt><dd id="licDate"></dd>
+          <dt>Verification</dt><dd id="licSource"></dd>
+        </dl>
+        <button id="deactivateBtn" class="btn-link danger">Remove license from this Chrome profile</button>
+      </div>
+
+      <details id="activateBox" class="activate">
+        <summary>Already purchased? Activate this computer</summary>
+        <form id="activateForm" autocomplete="on">
+          <label>Checkout email<input id="emailInput" type="email" required placeholder="you@example.com" autocomplete="email" /></label>
+          <label>Razorpay Payment ID or founder key<input id="receiptInput" type="text" required placeholder="pay_XXXXXXXXXXXXXX" spellcheck="false" autocomplete="off" /></label>
+          <button id="activateBtn" type="submit" class="btn-activate">Verify &amp; activate</button>
+          <p id="activateMsg" class="msg" role="alert"></p>
+        </form>
+      </details>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span id="deviceLabel" class="muted">100% local · Made with ❤️ in India</span>
+    <span id="toast" class="toast" role="status"></span>
+  </footer>
+
+  <script src="lib/color.js"></script>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
