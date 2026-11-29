@@ -10,30 +10,32 @@ export const PRICING_URL = SITE_ORIGIN + "/#pricing";
 export const ACTIVATE_HELP_URL = SITE_ORIGIN + "/#activate";
 export const SUPPORT_EMAIL = "arthnodesystems@gmail.com";
 
-// Dedicated StyleSnap Pro Razorpay Payment Pages (created in Phase 3).
-// The extension never shows both prices: it opens exactly one link based on timezone.
+// Checkout: the Upgrade buttons open the website with ?checkout=1, which starts Razorpay Checkout
+// in-page (price fixed on the server). Pro then syncs back to the extension automatically.
+// The extension never shows both prices: it shows exactly one based on timezone.
+export const CHECKOUT_URL = SITE_ORIGIN + "/?checkout=1";
 export const CHECKOUT = {
-  INR: { url: "https://rzp.io/rzp/stylesnap-pro", label: "₹299", note: "one-time · lifetime" },
-  USD: { url: "https://rzp.io/rzp/stylesnap-pro-usd", label: "$19", note: "one-time · lifetime" }
+  INR: { url: CHECKOUT_URL, label: "₹299", note: "one-time · lifetime" },
+  USD: { url: CHECKOUT_URL, label: "$19", note: "one-time · lifetime" }
 };
 
 // Free tier
 export const DAILY_FREE_CSS_COPIES = 5;
 export const FREE_TAILWIND_PREVIEW_CLASSES = 3;
 
-// Server-side license verification (Phase 3).
-// While `enabled` is false the extension validates receipts on-device only (v2-compatible).
-// When Phase 3 ships: set enabled = true and paste the ECDSA P-256 public JWK produced by
-// tools/generate-license-keys.mjs. The private key stays only in Vercel env vars.
+// Server-side license verification (Phase 3, live).
+// Every activation is confirmed by POST /api/verify-payment, which checks the payment with
+// Razorpay (keys live only in Vercel env vars) and returns an HMAC-SHA256 signed token.
+// The signing secret never ships, so the extension can't check the signature itself; instead it
+// re-confirms with the server every `recheckAfterDays` (refunds and fake records drop off then).
 export const SERVER_VERIFICATION = {
-  enabled: false,
+  enabled: true,
   endpoint: SITE_ORIGIN + "/api/verify-payment",
   timeoutMs: 8000,
   // How long a server-verified license stays valid offline before a silent re-check is required.
-  recheckAfterDays: 7,
+  recheckAfterDays: 3,
   // If the server cannot be reached, keep Pro working this many days past the last successful check.
-  offlineGraceDays: 21,
-  publicKeyJwk: null
+  offlineGraceDays: 21
 };
 
 // Regional pricing: India timezones get INR, everybody else USD.

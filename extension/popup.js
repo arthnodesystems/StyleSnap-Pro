@@ -1,6 +1,6 @@
 // StyleSnap Pro — popup (ES module). All entitlement decisions are made by background.js;
 // this page only renders state and asks the service worker before any gated action.
-import { CHECKOUT, PRICING_URL, detectRegion } from "./config.js";
+import { CHECKOUT, CHECKOUT_URL, detectRegion } from "./config.js";
 
 const $ = (id) => document.getElementById(id);
 let state = null;
@@ -59,7 +59,7 @@ function switchTab(name) {
 }
 
 function openPricing() {
-  chrome.tabs.create({ url: PRICING_URL });
+  chrome.tabs.create({ url: CHECKOUT_URL });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -407,7 +407,18 @@ async function onDeactivate() {
 // ---------------------------------------------------------------------------------------------
 // Boot
 // ---------------------------------------------------------------------------------------------
+// macOS labels Alt as Option (⌥).
+function applyPlatformLabels() {
+  let mac = false;
+  try {
+    mac = /mac|iphone|ipad/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "");
+  } catch (e) {}
+  if (!mac) return;
+  document.querySelectorAll("[data-alt-label]").forEach((n) => (n.textContent = "⌥ Option"));
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
+  applyPlatformLabels();
   document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => switchTab(t.dataset.tab)));
   $("launchBtn").addEventListener("click", launch);
   $("copyCssBtn").addEventListener("click", copyLastCss);

@@ -5,9 +5,10 @@
 //     storage integrity tag stop casual tampering (pasting a fake object into chrome.storage,
 //     typing pay_ + random letters, editing the quota counter) but cannot stop someone who
 //     edits the extension source itself.
-//   * The real fix is verifyLicenseWithServer(): Razorpay confirms the payment server-side and
-//     the server returns a token signed with an ECDSA P-256 private key that never leaves
-//     Vercel. The extension can verify that signature with the public key but cannot forge it.
+//   * The real fix is verifyLicenseWithServer(): /api/verify-payment confirms the payment with
+//     Razorpay server-side and returns an HMAC-SHA256 token signed with LICENSE_SIGNING_SECRET,
+//     which never leaves Vercel. Pro is only granted from a live server answer; stored records
+//     are re-confirmed every few days, so refunded or hand-made records are removed.
 
 import { SERVER_VERIFICATION, EXT_VERSION } from "../config.js";
 
@@ -97,10 +98,17 @@ export async function sealLicense(lic) {
   return sealed;
 }
 
+const FOUNDER_FORMAT = /^SSPRO-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+
 export function classifyReceipt(input) {
   const raw = String(input || "").trim();
-  if (verifyRazorpayPaymentId(raw)) return { kind: "razorpay", id: raw };
-  if (verifyFounderKey(raw)) return { kind: "founder", id: raw.toUpperCase() };
+  // Server mode: Razorpay itself is the judge, so only the format is checked here (the old
+  // entropy heuristics could wrongly refuse a real ID that happens to contain e.g. "free").
+  if (SERVER_VERIFICATION.enabled ? /^pay_[A-Za-z0-9]{14}$/.test(raw) : verifyRazorpayPaymentId(raw)) return { kind: "razorpay", id: raw };
+  // With server verification on, founder keys are whatever FOUNDER_KEYS on Vercel lists (the old
+  // public checksum no longer unlocks anything). Offline mode keeps the v2 checksum rule.
+  const up = raw.toUpperCase();
+  if (SERVER_VERIFICATION.enabled ? FOUNDER_FORMAT.test(up) : verifyFounderKey(up)) return { kind: "founder", id: up };
   return null;
 }
 
@@ -124,6 +132,8 @@ export async function checkStoredLicense(lic, now = Date.now()) {
   const day = 86400000;
   const last = Date.parse(lic.lastVerifiedAt || lic.activatedAt) || 0;
   const age = now - last;
+  // A "last verified" date in the future can only come from editing storage.
+  if (age < -day) return { valid: true, reason: "clock_skew", needsServerCheck: true, mustRecheck: true };
   if (age > SERVER_VERIFICATION.offlineGraceDays * day) {
     return { valid: true, reason: "grace_expired", needsServerCheck: true, mustRecheck: true };
   }
@@ -135,13 +145,12 @@ export async function checkStoredLicense(lic, now = Date.now()) {
 // ---------------------------------------------------------------------------
 // Request:  POST SERVER_VERIFICATION.endpoint
 //           { paymentId, email, deviceId, product: "stylesnap-pro", client: "extension", version }
-// Response: 200 { ok: true, token: "<b64url(payload)>.<b64url(ECDSA P-256 SHA-256 sig)>",
-//                 plan: "lifetime" }
-//           4xx { ok: false, error: "not_captured" | "amount_mismatch" | "device_limit" |
-//                 "not_found" | "refunded" | "bad_request" }
-// Token payload JSON: { v:1, prod:"stylesnap-pro", pid, dev, plan:"lifetime", iat, ehash }
-// The endpoint must answer CORS for the extension origin (chrome-extension://<id>), so no
-// host_permissions are needed in manifest.json.
+// Response: 200 { ok: true, token: "<b64url(payload)>.<b64url(HMAC-SHA256)>", plan: "lifetime" }
+//           4xx { ok: false, error: "not_captured" | "amount_mismatch" | "email_mismatch" |
+//                 "wrong_product" | "not_found" | "refunded" | "bad_request" }
+//           5xx / 429: server or Razorpay unavailable (never removes an existing license)
+// Token payload JSON: { v:1, prod:"stylesnap-pro", pid, dev, plan:"lifetime", kind, iat, ehash }
+// manifest.json grants host_permissions for the site origin; the API also answers CORS.
 //
 // Return value: { status: "verified" | "rejected" | "unavailable" | "disabled", token?, error? }
 export async function verifyLicenseWithServer({ paymentId, email, deviceId }) {
@@ -188,33 +197,13 @@ function b64urlToBytes(s) {
   return out;
 }
 
-let cachedKey = null;
-async function serverPublicKey() {
-  if (cachedKey) return cachedKey;
-  if (!SERVER_VERIFICATION.publicKeyJwk) return null;
-  cachedKey = await crypto.subtle.importKey(
-    "jwk",
-    SERVER_VERIFICATION.publicKeyJwk,
-    { name: "ECDSA", namedCurve: "P-256" },
-    false,
-    ["verify"]
-  );
-  return cachedKey;
-}
-
+// Checks a server token's shape and that it belongs to this payment and device.
+// The HMAC signature can only be checked on the server (the secret never ships); the token's
+// authority comes from having been returned by a live HTTPS call to /api/verify-payment.
 export async function verifyServerToken(token, { paymentId, deviceId }) {
   try {
-    const key = await serverPublicKey();
-    if (!key) return { valid: false };
-    const [p, s] = String(token).split(".");
-    if (!p || !s) return { valid: false };
-    const ok = await crypto.subtle.verify(
-      { name: "ECDSA", hash: "SHA-256" },
-      key,
-      b64urlToBytes(s),
-      new TextEncoder().encode(p)
-    );
-    if (!ok) return { valid: false };
+    const [p, s] = String(token || "").split(".");
+    if (!p || !s || p.length > 2048 || !/^[A-Za-z0-9_-]{43}$/.test(s)) return { valid: false };
     const payload = JSON.parse(new TextDecoder().decode(b64urlToBytes(p)));
     if (payload.prod !== "stylesnap-pro") return { valid: false };
     if (String(payload.pid).toUpperCase() !== String(paymentId).trim().toUpperCase()) return { valid: false };

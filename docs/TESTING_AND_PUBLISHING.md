@@ -94,7 +94,7 @@ Use a few real sites: a Tailwind site (tailwindcss.com), a big app (github.com),
 # → dist/stylesnap-pro-v3.0.0.zip  (manifest.json at the zip root)
 ```
 
-The script refuses to build if `manifest.json` and `config.js` versions differ or if `host_permissions` slipped in. (Manual alternative: open the `extension/` folder, select all files inside it, and zip them. Don't zip the folder itself.)
+The script refuses to build if `manifest.json` and `config.js` versions differ or if `host_permissions` is anything other than `https://stylesnappro.vercel.app/*` (needed to call `/api/verify-payment`). (Manual alternative: open the `extension/` folder, select all files inside it, and zip them. Don't zip the folder itself.)
 
 ## 8. Publish on the Chrome Web Store
 
@@ -112,13 +112,13 @@ The script refuses to build if `manifest.json` and `config.js` versions differ o
    - `activeTab`: *Runs the inspector only on the tab where the user clicks the toolbar button or presses the shortcut.*
    - `scripting`: *Injects the inspector overlay and the page colour/font scanner into that tab.*
    - `storage`: *Saves settings, the last inspected element, the daily free-copy counter and the license status.*
-   - Host permission (from the content script on the StyleSnap website): *Reads the license the user activated on the StyleSnap website so the extension unlocks automatically.*
+   - Host permission `https://stylesnappro.vercel.app/*`: *Our own website. The extension calls our /api/verify-payment endpoint to confirm a Pro purchase with Razorpay (restore purchase), and reads the license a user activated on our site so the extension unlocks automatically. No other sites are accessed.*
    - Remote code: **No, I am not using remote code.**
-   - Data usage: Phase 1 collects nothing. When Phase 3 server verification is turned on, declare **Authentication information** (payment ID + email, used only to verify the purchase) and certify it isn't sold or used for unrelated purposes.
+   - Data usage: declare **Authentication information** (Razorpay payment ID + checkout email + a random per-install device ID, sent to our own server only to verify the purchase) and certify it isn't sold or used for unrelated purposes. No browsing data or page content is collected.
    - Privacy policy URL: the website's `#legal` privacy section (must be live before submitting).
 5. **Distribution**: Public, all regions. Pricing: Free (payments happen on your website via Razorpay).
 6. **Submit for review.** Typical review is 1–3 days; first submissions and permission changes can take longer.
-7. When approved, copy the store URL and send it to me for Phase 2 (`CHROME_WEBSTORE_URL` on the website), and copy the **extension ID** for the Phase 3 CORS header.
+7. When approved, copy the store URL and send it to me for Phase 2 (`CHROME_WEBSTORE_URL` on the website), and copy the **extension ID** into the `ALLOWED_EXTENSION_IDS` Vercel env var (optional CORS pinning).
 
 ### Later updates
 Bump `version` in **both** `manifest.json` and `config.js`, run `./tools/package-extension.sh`, then **Package → Upload new package** → **Submit for review**. Existing users update automatically.

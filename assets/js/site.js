@@ -14,30 +14,54 @@
   const SITE = {
     version: "3.0.0",
     origin: "https://stylesnappro.vercel.app",
-    // Dedicated StyleSnap Pro Razorpay Payment Pages (created in Phase 3). Exactly one is shown.
+    // Buy buttons open Razorpay Checkout right on this page. The amount is fixed on the server
+    // (api/_lib/config.js); these labels are display only. Exactly one price is ever shown.
     checkout: {
-      INR: { url: "https://rzp.io/rzp/stylesnap-pro", price: "₹299", zero: "₹0" },
-      USD: { url: "https://rzp.io/rzp/stylesnap-pro-usd", price: "$19", zero: "$0" }
+      INR: { price: "₹299", zero: "₹0" },
+      USD: { price: "$19", zero: "$0" }
+    },
+    razorpay: {
+      script: "https://checkout.razorpay.com/v1/checkout.js",
+      createOrder: "/api/create-order",
+      logo: "https://stylesnappro.vercel.app/assets/img/apple-touch-icon.png"
     },
     // Set to the listing URL once the Chrome Web Store approves the extension.
     chromeWebStoreUrl: "",
     supportEmail: "arthnodesystems@gmail.com",
     dailyFreeCssCopies: 5,
     freeTailwindPreview: 3,
-    // Phase 3: flip `enabled` and paste the same public JWK as extension/config.js.
+    // Phase 3 (live): activation is confirmed by /api/verify-payment against Razorpay.
     serverVerification: {
-      enabled: false,
+      enabled: true,
       endpoint: "/api/verify-payment",
-      timeoutMs: 8000,
-      publicKeyJwk: null
+      timeoutMs: 10000,
+      recheckAfterDays: 3
     }
   };
   const INDIA_TIMEZONES = ["Asia/Kolkata", "Asia/Calcutta", "Asia/Colombo"];
+  // macOS calls Alt "Option" (⌥): show the key people actually have.
+  const IS_MAC = (() => {
+    try {
+      return /mac|iphone|ipad|ipod/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || "");
+    } catch (e) {
+      return false;
+    }
+  })();
+  const ALT_LABEL = IS_MAC ? "⌥ Option" : "Alt";
+  const ALT_KBD = "<kbd>" + ALT_LABEL + "</kbd>";
+  function applyPlatformLabels() {
+    if (!IS_MAC) return;
+    document.querySelectorAll("kbd").forEach((k) => {
+      if (k.textContent.trim() === "Alt") k.textContent = ALT_LABEL;
+    });
+    document.querySelectorAll("[data-alt-text]").forEach((n) => (n.textContent = n.textContent.replace(/\bAlt\b/g, "⌥ Option")));
+  }
   const KEYS = {
     license: "stylesnap_pro_license", // read by the extension's sync.js: keep { unlocked, email, paymentId, serverToken }
     device: "stylesnap_device_id",
     quota: "stylesnap_web_daily_quota",
-    tw: "stylesnap_web_tw_version"
+    tw: "stylesnap_web_tw_version",
+    checked: "stylesnap_license_checked_at"
   };
 
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -105,8 +129,14 @@
     $$("[data-price]").forEach((el) => (el.textContent = OFFER.price));
     $$("[data-zero-price]").forEach((el) => (el.textContent = OFFER.zero));
     $$("[data-buy]").forEach((a) => {
-      a.href = OFFER.url;
-      a.addEventListener("click", () => store.set("stylesnap_checkout_started", String(Date.now())));
+      a.href = "/?checkout=1"; // works without JS too: the page starts checkout on load
+      a.removeAttribute("target");
+      a.addEventListener("click", (e) => {
+        e.preventDefault();
+        startCheckout();
+      });
+      // Warm up checkout.js as soon as someone shows intent.
+      ["pointerenter", "focus", "touchstart"].forEach((ev) => a.addEventListener(ev, () => loadRazorpay().catch(() => {}), { once: true, passive: true }));
     });
     document.documentElement.dataset.region = REGION;
   }
@@ -171,8 +201,11 @@
   }
   function classifyReceipt(input) {
     const raw = String(input || "").trim();
-    if (verifyRazorpayPaymentId(raw)) return { kind: "razorpay", id: raw };
-    if (verifyFounderKey(raw)) return { kind: "founder", id: raw.toUpperCase() };
+    // Server mode: Razorpay is the judge, so only the format is checked here.
+    if (SITE.serverVerification.enabled ? /^pay_[A-Za-z0-9]{14}$/.test(raw) : verifyRazorpayPaymentId(raw)) return { kind: "razorpay", id: raw };
+    // Server mode: FOUNDER_KEYS on Vercel decides; offline mode keeps the v2 checksum rule.
+    const up = raw.toUpperCase();
+    if (SITE.serverVerification.enabled ? /^SSPRO-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(up) : verifyFounderKey(up)) return { kind: "founder", id: up };
     return null;
   }
   function legacySignature(email, paymentId, deviceId) {
@@ -240,16 +273,11 @@
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
   }
-  let pubKey = null;
+  // Shape check only: the HMAC secret lives on the server. Same rules as extension/lib/license.js.
   async function verifyServerToken(token, paymentId) {
     try {
-      const jwk = SITE.serverVerification.publicKeyJwk;
-      if (!jwk) return { valid: false };
-      pubKey = pubKey || (await crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]));
-      const [p, s] = String(token).split(".");
-      if (!p || !s) return { valid: false };
-      const ok = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pubKey, b64urlToBytes(s), new TextEncoder().encode(p));
-      if (!ok) return { valid: false };
+      const [p, s] = String(token || "").split(".");
+      if (!p || !s || p.length > 2048 || !/^[A-Za-z0-9_-]{43}$/.test(s)) return { valid: false };
       const payload = JSON.parse(new TextDecoder().decode(b64urlToBytes(p)));
       if (payload.prod !== "stylesnap-pro") return { valid: false };
       if (String(payload.pid).toUpperCase() !== String(paymentId).trim().toUpperCase()) return { valid: false };
@@ -288,12 +316,15 @@
     }
 
     if (SITE.serverVerification.enabled) {
-      if (lic.serverToken && (await verifyServerToken(lic.serverToken, lic.paymentId)).valid) return setPro(true, lic);
+      const checkedAt = Number(store.get(KEYS.checked)) || 0;
+      const fresh = Date.now() - checkedAt < SITE.serverVerification.recheckAfterDays * 86400000 && checkedAt <= Date.now();
+      if (lic.serverToken && fresh && (await verifyServerToken(lic.serverToken, lic.paymentId)).valid) return setPro(true, lic);
       // Local-only record from before Phase 3: upgrade it silently, drop it if Razorpay says no.
       const res = await verifyWithServer({ paymentId: lic.paymentId, email: lic.email });
       if (res.status === "verified") {
         lic = await sealLicense({ ...lic, source: "server", serverToken: res.token });
         store.set(KEYS.license, JSON.stringify(lic));
+        store.set(KEYS.checked, String(Date.now()));
         return setPro(true, lic);
       }
       if (res.status === "rejected") {
@@ -322,6 +353,9 @@
           not_found: "We couldn't find that payment. Check the ID in your Razorpay receipt.",
           not_captured: "That payment hasn't completed yet. Try again in a minute.",
           amount_mismatch: "That payment isn't for StyleSnap Pro.",
+          wrong_product: "That payment isn't for StyleSnap Pro.",
+          bad_request: "Check the email and payment ID and try again.",
+          rate_limited: "Too many attempts. Wait a few minutes and try again.",
           refunded: "That payment was refunded.",
           device_limit: "This license is already active on the maximum number of computers. Email " + SITE.supportEmail + " for help.",
           email_mismatch: "That email doesn't match the payment. Use the email you entered at checkout."
@@ -332,10 +366,17 @@
       token = res.token;
     }
 
-    const lic = await sealLicense({ v: 3, unlocked: true, email: cleanEmail, paymentId: receipt.id, kind: receipt.kind, deviceId: DEVICE, source, serverToken: token, activatedAt: new Date().toISOString() });
-    store.set(KEYS.license, JSON.stringify(lic));
-    setPro(true, lic);
+    await saveLicense({ email: cleanEmail, paymentId: receipt.id, kind: receipt.kind, token, source });
     return { ok: true };
+  }
+
+  async function saveLicense({ email, paymentId, kind, token, source = "server" }) {
+    const lic = await sealLicense({ v: 3, unlocked: true, email: String(email).trim().toLowerCase(), paymentId, kind, deviceId: DEVICE, source, serverToken: token || null, activatedAt: new Date().toISOString() });
+    store.set(KEYS.license, JSON.stringify(lic));
+    if (source === "server") store.set(KEYS.checked, String(Date.now()));
+    store.del("stylesnap_pending_checkout");
+    setPro(true, lic);
+    return lic;
   }
 
   function deactivate() {
@@ -382,6 +423,8 @@
       if (prefill.paymentId) $("#actReceipt").value = prefill.paymentId;
       $("#activateLede").innerHTML = prefill.paymentId
         ? "<b>Payment received, thank you!</b> Enter the email you paid with to activate Pro on this computer."
+        : prefill.returned
+        ? "<b>Thank you for buying StyleSnap Pro!</b> Enter the email you paid with and the payment ID (<code>pay_…</code>) from your Razorpay receipt email."
         : "Enter the email you paid with and your Razorpay payment ID (<code>pay_…</code> from your receipt).";
       $("#actErr").hidden = true;
     }
@@ -433,7 +476,7 @@
       btn.textContent = "Verifying…";
       const res = await activate($("#actEmail").value, $("#actReceipt").value);
       btn.disabled = false;
-      btn.textContent = "Activate on this computer";
+      btn.textContent = "Restore Pro on this computer";
       if (!res.ok) {
         err.textContent = res.error;
         err.hidden = false;
@@ -451,18 +494,187 @@
     });
   }
 
+  // ===================================================================== Razorpay Checkout (in-page)
+  // 1. /api/create-order makes a price-locked order on the server.
+  // 2. Razorpay Checkout opens as an overlay on this page.
+  // 3. Its handler hands { order_id, payment_id, signature } to /api/verify-payment, which checks the
+  //    signature and the payment with Razorpay and returns the license. No typing, no copy-paste.
+  let rzpLoading = null;
+  function loadRazorpay() {
+    if (window.Razorpay) return Promise.resolve(window.Razorpay);
+    if (rzpLoading) return rzpLoading;
+    rzpLoading = new Promise((resolve, reject) => {
+      const sc = document.createElement("script");
+      sc.src = SITE.razorpay.script;
+      sc.async = true;
+      sc.onload = () => (window.Razorpay ? resolve(window.Razorpay) : reject(new Error("no_razorpay")));
+      sc.onerror = () => {
+        rzpLoading = null;
+        sc.remove();
+        reject(new Error("load_failed"));
+      };
+      document.head.appendChild(sc);
+    });
+    return rzpLoading;
+  }
+
+  async function postJson(url, payload, timeoutMs = SITE.serverVerification.timeoutMs) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: ctrl.signal, credentials: "omit", cache: "no-store" });
+      let body = null;
+      try { body = await res.json(); } catch (e) { body = null; }
+      return { status: res.status, body };
+    } catch (e) {
+      return { status: 0, body: null };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  let checkoutBusy = false;
+  function setBuyBusy(busy, label) {
+    checkoutBusy = busy;
+    $$("[data-buy]").forEach((a) => {
+      a.classList.toggle("is-busy", busy);
+      a.setAttribute("aria-busy", String(busy));
+      if (busy) {
+        if (!a.dataset.label) a.dataset.label = a.innerHTML;
+        a.textContent = label || "Opening secure checkout…";
+      } else if (a.dataset.label) {
+        a.innerHTML = a.dataset.label;
+        delete a.dataset.label;
+      }
+    });
+  }
+
+  async function startCheckout() {
+    if (license.pro) {
+      openActivate();
+      return toast("Lifetime Pro is already active here ✦", "ok");
+    }
+    if (checkoutBusy) return;
+    if ($("#upgradeDialog").open) $("#upgradeDialog").close();
+    setBuyBusy(true);
+    try {
+      const [Rzp, order] = await Promise.all([loadRazorpay(), postJson(SITE.razorpay.createOrder, { currency: REGION })]);
+      if (order.status !== 200 || !order.body || !order.body.ok) {
+        setBuyBusy(false);
+        return toast(order.status === 429 ? "Too many attempts. Try again in a few minutes." : "Checkout is unavailable right now. Please try again in a minute.", "warn");
+      }
+      const o = order.body;
+      const remembered = (license.record && license.record.email) || store.get("stylesnap_checkout_email") || "";
+      const rzp = new Rzp({
+        key: o.keyId,
+        order_id: o.orderId,
+        amount: o.amount,
+        currency: o.currency,
+        name: o.name || "Arthnode Systems",
+        description: o.description || "StyleSnap Pro Lifetime Pass",
+        image: SITE.razorpay.logo,
+        prefill: remembered ? { email: remembered } : {},
+        notes: { product: "stylesnap-pro" },
+        theme: { color: "#7C3AED", backdrop_color: "rgba(6,5,11,0.82)" },
+        retry: { enabled: true },
+        modal: {
+          ondismiss: () => setBuyBusy(false),
+          confirm_close: true
+        },
+        handler: (resp) => finishCheckout(resp)
+      });
+      rzp.on("payment.failed", (r) => {
+        const why = r && r.error && r.error.description;
+        toast(why ? "Payment failed: " + why : "Payment failed. No money was taken; you can try again.", "warn");
+      });
+      rzp.open();
+    } catch (e) {
+      setBuyBusy(false);
+      toast("Couldn't load Razorpay Checkout. Check your connection or ad blocker and try again.", "warn");
+    }
+  }
+
+  // Called by Razorpay after a successful payment.
+  async function finishCheckout(resp) {
+    setBuyBusy(true, "Unlocking Pro…");
+    const payload = {
+      razorpay_order_id: resp && resp.razorpay_order_id,
+      razorpay_payment_id: resp && resp.razorpay_payment_id,
+      razorpay_signature: resp && resp.razorpay_signature,
+      deviceId: DEVICE,
+      client: "website",
+      version: SITE.version
+    };
+    // Keep the receipt locally until verified, so a reload mid-way can't lose it.
+    store.set("stylesnap_pending_checkout", JSON.stringify(payload));
+    let r = null;
+    for (let i = 0; i < 4; i++) {
+      r = await postJson(SITE.serverVerification.endpoint, payload);
+      if (r.status && r.status < 500 && r.status !== 429) break;
+      await new Promise((res) => setTimeout(res, 1200 * (i + 1)));
+    }
+    setBuyBusy(false);
+    const b = r && r.body;
+    if (b && b.ok && typeof b.token === "string" && (await verifyServerToken(b.token, b.paymentId)).valid) {
+      store.del("stylesnap_pending_checkout");
+      if (b.email) {
+        store.set("stylesnap_checkout_email", b.email);
+        await saveLicense({ email: b.email, paymentId: b.paymentId, kind: "razorpay", token: b.token });
+        openActivate();
+        toast("Payment received. Lifetime Pro unlocked ✦", "ok");
+        return;
+      }
+      // Razorpay didn't record an email: ask for one so the license can be restored later.
+      openActivate({ paymentId: b.paymentId, returned: true });
+      return;
+    }
+    // Paid but not verified yet (server hiccup): the receipt is saved; the restore form is prefilled.
+    openActivate({ paymentId: payload.razorpay_payment_id || "", returned: true });
+    const err = $("#actErr");
+    err.textContent = b && b.error && b.error !== "rate_limited"
+      ? "We couldn't confirm this payment automatically (" + b.error + "). Enter your checkout email to retry, or email " + SITE.supportEmail + "."
+      : "Payment received. Our server is slow to confirm it; enter your checkout email and press Activate to retry.";
+    err.hidden = false;
+  }
+
+  // ?checkout=1 (the extension's Upgrade button) opens checkout straight away.
+  function handleCheckoutParam() {
+    const params = new URLSearchParams(location.search);
+    if (params.get("checkout") !== "1") return false;
+    params.delete("checkout");
+    const q = params.toString();
+    history.replaceState(null, "", location.pathname + (q ? "?" + q : "") + "#pricing");
+    const pricing = $("#pricing");
+    if (pricing) pricing.scrollIntoView({ block: "start" });
+    startCheckout();
+    return true;
+  }
+
+  // A payment that went through while the tab was closing: finish verifying it on the next visit.
+  function resumePendingCheckout() {
+    let p = null;
+    try { p = JSON.parse(store.get("stylesnap_pending_checkout") || "null"); } catch (e) { p = null; }
+    if (!p || !p.razorpay_payment_id || license.pro) return false;
+    finishCheckout(p);
+    return true;
+  }
+
   // Returning from Razorpay: prefill the payment ID, ask for the email. No auto-unlock.
   function handleCheckoutReturn() {
     const params = new URLSearchParams(location.search);
     const pid = (params.get("razorpay_payment_id") || params.get("payment_id") || "").trim();
-    const hadParams = ["razorpay_payment_id", "payment_id", "razorpay_payment_link_id", "razorpay_payment_link_reference_id", "razorpay_payment_link_status", "razorpay_signature"].some((k) => params.has(k));
+    // Razorpay Payment Page redirect URL: https://stylesnappro.vercel.app/?checkout=done
+    const returned = params.get("checkout") === "done";
+    const RZP = ["razorpay_payment_id", "payment_id", "razorpay_payment_link_id", "razorpay_payment_link_reference_id", "razorpay_payment_link_status", "razorpay_signature", "razorpay_order_id", "razorpay_invoice_id", "razorpay_invoice_status", "razorpay_invoice_receipt"];
+    const hadParams = returned || RZP.some((k) => params.has(k));
     if (hadParams) {
-      ["razorpay_payment_id", "payment_id", "razorpay_payment_link_id", "razorpay_payment_link_reference_id", "razorpay_payment_link_status", "razorpay_signature"].forEach((k) => params.delete(k));
+      params.delete("checkout");
+      RZP.forEach((k) => params.delete(k));
       const q = params.toString();
       history.replaceState(null, "", location.pathname + (q ? "?" + q : "") + location.hash);
     }
-    if (pid && !license.pro) {
-      openActivate({ paymentId: verifyRazorpayPaymentId(pid) ? pid : "" });
+    if ((pid || returned) && !license.pro) {
+      openActivate({ paymentId: /^pay_[A-Za-z0-9]{14}$/.test(pid) ? pid : "", returned: true });
       return true;
     }
     return false;
@@ -870,8 +1082,8 @@
     studio.locked = el;
     studio.measure = null;
     studio.lastEl = null;
-    if (el) $("#canvasHint").innerHTML = studio.pointerType === "mouse" ? "Locked · hold <kbd>Alt</kbd> and hover another element to measure · <kbd>Esc</kbd> to unlock" : "Locked · turn on 📏 Rulers and tap another element to measure";
-    else $("#canvasHint").innerHTML = studio.pointerType === "mouse" || !studio.pointerType ? "Hover to inspect · Click to lock · <kbd>Alt</kbd> to measure" : "Tap to lock · turn on 📏 Rulers, then tap another element to measure";
+    if (el) $("#canvasHint").innerHTML = studio.pointerType === "mouse" ? "Locked · hold " + ALT_KBD + " (or press <kbd>M</kbd>) and hover another element to measure · <kbd>Esc</kbd> to unlock" : "Locked · turn on 📏 Rulers and tap another element to measure";
+    else $("#canvasHint").innerHTML = studio.pointerType === "mouse" || !studio.pointerType ? "Hover to inspect · Click to lock · " + ALT_KBD + " or <kbd>M</kbd> to measure" : "Tap to lock · turn on 📏 Rulers, then tap another element to measure";
     requestFrame();
   }
 
@@ -989,6 +1201,7 @@
           break;
         case "c": copyCss(); break;
         case "t": copyTailwind(); break;
+        case "m": $("#rulerToggle").click(); break;
         case "ArrowUp": {
           const p = base && base.parentElement;
           if (p && canvas.contains(p)) lock(p);
@@ -1036,7 +1249,9 @@
       studio.rulers = !studio.rulers;
       e.currentTarget.setAttribute("aria-pressed", String(studio.rulers));
       e.currentTarget.classList.toggle("is-on", studio.rulers);
-      if (studio.rulers && !studio.locked) toast("Lock an element first, then point at another to measure");
+      if (studio.rulers && !studio.locked) toast("Measure on · lock an element first, then point at another");
+      else if (studio.rulers) toast("Measure on · point at another element");
+      else toast("Measure off");
       if (!studio.rulers) studio.measure = null;
       requestFrame();
     });
@@ -1249,6 +1464,7 @@
   // ===================================================================== boot
   async function boot() {
     $("#year").textContent = String(new Date().getFullYear());
+    applyPlatformLabels();
     applyPricing();
     applyStoreLinks();
     initDialogs();
@@ -1265,7 +1481,7 @@
     }
     renderQuota();
     await loadLicense();
-    if (!handleCheckoutReturn()) handleHash();
+    if (!handleCheckoutParam() && !resumePendingCheckout() && !handleCheckoutReturn()) handleHash();
     window.addEventListener("hashchange", handleHash);
   }
 

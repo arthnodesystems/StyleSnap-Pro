@@ -1,72 +1,63 @@
-# Phase 3 — `/api/verify-payment` contract
+# Phase 3: Razorpay Checkout + server verification
 
-The extension already calls this endpoint through `verifyLicenseWithServer()` in `extension/lib/license.js`. It is switched off until `SERVER_VERIFICATION.enabled = true` in `extension/config.js`.
+Buyers pay in an in-page Razorpay Checkout popup on https://stylesnappro.vercel.app and Pro unlocks automatically. A **Restore purchase** form (email + `pay_…`) covers second computers and the extension popup.
 
-## Request
+## Flow
 
-`POST {SITE_ORIGIN}/api/verify-payment`
-
-```json
-{
-  "paymentId": "pay_Nq8Zt2LmXv4RcW",
-  "email": "buyer@example.com",
-  "deviceId": "SSP-A5F8-73EA-FD21",
-  "product": "stylesnap-pro",
-  "client": "extension",
-  "version": "3.0.0"
-}
+```
+Buy button / extension Upgrade (/?checkout=1)
+  → POST /api/create-order { currency: "INR" | "USD" }      price fixed on the server
+  ← { orderId, amount, currency, keyId, name, description }
+  → Razorpay Checkout popup (checkout.js) → buyer pays
+  ← handler { razorpay_order_id, razorpay_payment_id, razorpay_signature }
+  → POST /api/verify-payment { …those three, deviceId }
+  ← { ok, token, paymentId, email }  → license saved → STYLESNAP_PRO_SYNC → extension unlocks
 ```
 
-`paymentId` may also be a founder key (`SSPRO-XXXX-XXXX-CCCC`); the server decides whether it is valid.
+## Files
 
-## Responses
+| What | File |
+|---|---|
+| Prices (INR 29900 paise, USD 1900 cents) and checkout branding | `api/_lib/config.js` (the only place) |
+| Order creation | `api/create-order.js` |
+| Verification (checkout + restore) | `api/verify-payment.js` |
+| Shared helpers (CORS, Razorpay client, rate limit) | `api/_lib/http.js` |
+| Website checkout + restore | `assets/js/site.js` (`startCheckout`, `finishCheckout`, `activate`) |
+| Extension | `extension/config.js` (`CHECKOUT_URL`, `SERVER_VERIFICATION`), `extension/lib/license.js` |
+| Tests | `tests/api/verify-payment.test.mjs`, `tests/e2e/e2e.mjs`, `tests/website/site.e2e.mjs`, mock in `tests/helpers/razorpay-mock.mjs` |
 
-| Status | Body | Extension behaviour |
+## Environment variables (Vercel only)
+
+| Name | Required | Notes |
 |---|---|---|
-| 200 | `{ "ok": true, "token": "<payload>.<signature>", "plan": "lifetime" }` | Verifies the signature with the public key, stores the token, unlocks Pro. |
-| 4xx | `{ "ok": false, "error": "not_found" \| "not_captured" \| "amount_mismatch" \| "refunded" \| "device_limit" \| "bad_request" }` | Shows a specific message; on a re-check, removes the license. |
-| 5xx / 429 / timeout | anything | Treated as "server unavailable": activation asks the user to retry; an existing verified license keeps working for `offlineGraceDays` (21). |
+| `RAZORPAY_KEY_ID` | yes | `rzp_live_…`. Also sent to the browser by `/api/create-order` (Razorpay requires the key id client-side; it is not secret). |
+| `RAZORPAY_KEY_SECRET` | yes | Never leaves the server. Used for the API and for checking checkout signatures. |
+| `LICENSE_SIGNING_SECRET` | yes | ≥ 32 random chars, signs license tokens (HMAC-SHA256). |
+| `FOUNDER_KEYS` | no | Comma-separated `SSPRO-XXXX-XXXX-XXXX` promo/reviewer keys. Only listed keys work. |
+| `PRODUCT_CHECK` | no | `strict` (default), `log` or `off`. Strict requires the payment's order to carry `notes.product = "stylesnap-pro"`, which only `/api/create-order` sets, so TableSnap or other receipts can't unlock StyleSnap. |
+| `ALLOWED_EXTENSION_IDS` | no | Published extension ID, pins CORS. |
 
-## Server checks (Vercel function)
+## `/api/verify-payment`
 
-1. Fetch `GET https://api.razorpay.com/v1/payments/{paymentId}` with Basic auth `RAZORPAY_KEY_ID:RAZORPAY_KEY_SECRET`.
-2. Require `status === "captured"`, and `amount`/`currency` equal to `29900 INR` or `1900 USD`.
-3. Require the payment to belong to a StyleSnap Pro payment page (check `notes` or the payment page ID), so TableSnap receipts can't unlock StyleSnap.
-4. Compare `email` with the payment's `email` (case-insensitive). Recommended: accept on mismatch only if the payment has no email.
-5. Bind devices: store `paymentId → [deviceId…]` (Vercel KV / Upstash / Postgres). Allow up to N devices (suggest 3); return `device_limit` beyond that.
-6. Sign the token (below) and return it.
+(a) Checkout: `{ razorpay_order_id, razorpay_payment_id, razorpay_signature, deviceId }`. The server checks `HMAC_SHA256(order_id + "|" + payment_id, RAZORPAY_KEY_SECRET)`, then fetches the payment (must belong to that order).
 
-## Token format
+(b) Restore: `{ paymentId: "pay_…" | founder key, email, deviceId }`. The email must match the payment's email when Razorpay has one.
 
-`base64url(JSON payload) + "." + base64url(ECDSA P-256 / SHA-256 signature over the first segment)`
+Both then require: not refunded; status `captured` or `authorized`; INR ≥ 29900 or USD ≥ 1900; StyleSnap-tagged order (strict mode).
 
-Payload:
+| Status | `error` | Client behaviour |
+|---|---|---|
+| 200 | — | `{ ok, token, kind, plan, paymentId, email }`: unlock |
+| 400 | `bad_request`, `bad_signature` | Show error |
+| 402 | `not_captured` | "Payment hasn't completed" |
+| 403 | `refunded`, `amount_mismatch`, `email_mismatch`, `wrong_product` | Show error; on a re-check the license is removed |
+| 404 | `not_found` | Same as 403 |
+| 429 / 5xx | `rate_limited`, `server_misconfigured`, `razorpay_unavailable` | Retry; existing licenses keep working for 21 days |
 
-```json
-{ "v": 1, "prod": "stylesnap-pro", "pid": "pay_…", "dev": "SSP-…", "plan": "lifetime", "iat": 1764350000000, "ehash": "<sha256(email) hex>" }
-```
+## Token
 
-WebCrypto ECDSA signatures are raw `r||s` (64 bytes), which is what the extension expects. If you sign with Node's `crypto.sign`, pass `dsaEncoding: "ieee-p1363"`.
+`base64url(payload) + "." + base64url(HMAC-SHA256(LICENSE_SIGNING_SECRET, payload segment))`, payload `{ v, prod, pid, dev, plan, kind, cur, st, iat, ehash }`. Clients can't check the HMAC (the secret never ships); they check shape plus payment/device match, and the extension re-confirms with the server every 3 days, so refunds and hand-made storage records drop off.
 
-## Keys
+## Known limit
 
-Run `node tools/generate-license-keys.mjs`:
-
-- `PUBLIC_JWK` → paste into `SERVER_VERIFICATION.publicKeyJwk` in `extension/config.js` (safe to ship).
-- `LICENSE_SIGNING_KEY` → Vercel environment variable only. Never commit it.
-
-## CORS
-
-The extension calls from `chrome-extension://<extension-id>`. Respond to `OPTIONS` and `POST` with:
-
-```
-Access-Control-Allow-Origin: chrome-extension://<published extension id>
-Access-Control-Allow-Methods: POST, OPTIONS
-Access-Control-Allow-Headers: Content-Type
-```
-
-Because the server allows the origin, the extension needs **no** `host_permissions`, so the permission list stays `activeTab`, `scripting`, `storage`.
-
-## Website sync
-
-When the website activates a license it should also store the server token in `localStorage.stylesnap_pro_license.serverToken`. `sync.js` forwards `{ email, paymentId, token }`; the service worker verifies the token's signature and then re-verifies with the server using its own device ID.
+Someone who shares their payment ID **and** checkout email can unlock another browser through Restore. Capping devices per payment needs a small KV store (Vercel KV / Upstash); the token already carries the device ID, so only the server changes.

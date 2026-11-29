@@ -1,5 +1,7 @@
-// Tiny static server that mimics the Vercel config (headers from vercel.json, .vercelignore'd paths 404).
+// Tiny static server that mimics the Vercel config (headers from vercel.json, .vercelignore'd paths 404,
+// rewrites, and api/*.js serverless functions run in-process).
 import http from "node:http";
+import { createRequire } from "node:module";
 import { readFileSync, existsSync, statSync } from "node:fs";
 import { join, extname, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,9 +9,38 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const vercel = JSON.parse(readFileSync(join(root, "vercel.json"), "utf8"));
 const ignored = readFileSync(join(root, ".vercelignore"), "utf8").split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
 const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".xml": "application/xml", ".txt": "text/plain", ".json": "application/json" };
+const require = createRequire(import.meta.url);
+function rewrite(url) {
+  for (const r of vercel.rewrites || []) {
+    const names = [];
+    const re = new RegExp("^" + r.source.replace(/:(\w+)(\([^)]*\))?/g, (_, n, g) => (names.push(n), g || "([^/]+)")) + "$");
+    const m = re.exec(url.pathname);
+    if (!m) continue;
+    let dest = r.destination;
+    names.forEach((n, i) => (dest = dest.replace(":" + n, m[i + 1])));
+    return new URL(dest, "http://x");
+  }
+  return url;
+}
+async function runApi(name, url, req, res) {
+  const file = join(root, "api", name + ".js");
+  if (name.startsWith("_") || !existsSync(file)) return false;
+  const handler = require(file);
+  req.query = Object.fromEntries(url.searchParams);
+  if (req.method === "POST") {
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    const raw = Buffer.concat(chunks).toString("utf8");
+    try { req.body = raw ? JSON.parse(raw) : {}; } catch (e) { req.body = raw; }
+  }
+  await handler(req, res);
+  return true;
+}
 export function serve(port = 0) {
-  const server = http.createServer((req, res) => {
-    const url = new URL(req.url, "http://x");
+  const server = http.createServer(async (req, res) => {
+    const url = rewrite(new URL(req.url, "http://x"));
+    const api = /^\/api\/([\w-]+)$/.exec(url.pathname);
+    if (api && (await runApi(api[1], url, req, res))) return;
     let p = decodeURIComponent(url.pathname);
     if (p === "/") p = "/index.html";
     const rel = p.replace(/^\/+/, "");
