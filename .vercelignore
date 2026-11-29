@@ -1,6 +1,9 @@
+# Vercel deploys only the website: index.html, 404.html, assets/, robots.txt, sitemap.xml (and api/ in Phase 3).
 extension/
 tests/
 tools/
 docs/
 dist/
+node_modules/
 README.md
+*.zip

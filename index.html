@@ -1,1046 +1,709 @@
-<!DOCTYPE html>
-<html lang="en" class="scroll-smooth">
+<!doctype html>
+<html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>StyleSnap Pro — On-Page HUD CSS, Tailwind & Design Token Inspector</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            display: ['"Space Grotesk"', 'sans-serif'],
-            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
-            mono: ['"JetBrains Mono"', 'monospace'],
-          }
-        }
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>StyleSnap Pro: CSS Inspector Chrome Extension, CSS to Tailwind &amp; Design Tokens</title>
+  <meta name="description" content="StyleSnap Pro is a CSS inspector Chrome extension with a 60fps on-page HUD. Hover any element to read its styles, convert CSS to Tailwind v3 or v4, measure spacing, and extract a website's color palette as :root, JSON or @theme tokens." />
+  <meta name="keywords" content="CSS inspector Chrome extension, convert CSS to Tailwind, CSS to Tailwind converter, extract website color palette, design tokens export, Tailwind v4 @theme, Figma style spacing ruler, Chrome extension for frontend developers" />
+  <meta name="author" content="Arthnode Systems" />
+  <meta name="theme-color" content="#06050B" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
+  <link rel="canonical" href="https://stylesnappro.vercel.app/" />
+
+  <!-- OpenGraph -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="StyleSnap Pro" />
+  <meta property="og:url" content="https://stylesnappro.vercel.app/" />
+  <meta property="og:title" content="StyleSnap Pro: hover any element, copy clean CSS & Tailwind" />
+  <meta property="og:description" content="A 60fps Shadow-DOM HUD for Chrome. Inspect styles, convert CSS to Tailwind v3/v4, measure spacing with Alt, grab SVGs and export a page's design tokens." />
+  <meta property="og:image" content="https://stylesnappro.vercel.app/assets/img/og.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="StyleSnap Pro HUD inspecting a button and showing its CSS and Tailwind classes" />
+  <meta property="og:locale" content="en_US" />
+
+  <!-- Twitter / X -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="StyleSnap Pro: CSS, Tailwind & design token inspector" />
+  <meta name="twitter:description" content="Hover any element. Copy clean CSS, convert to Tailwind v3/v4, measure spacing and export :root / JSON / @theme tokens. 100% local." />
+  <meta name="twitter:image" content="https://stylesnappro.vercel.app/assets/img/og.png" />
+  <meta name="twitter:image:alt" content="StyleSnap Pro HUD inspecting a button and showing its CSS and Tailwind classes" />
+
+  <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/assets/img/favicon-32.png" sizes="32x32" type="image/png" />
+  <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png" />
+
+  <link rel="preload" href="/assets/fonts/SpaceGrotesk.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/assets/fonts/PlusJakartaSans.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/assets/css/site.css" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://stylesnappro.vercel.app/#app",
+        "name": "StyleSnap Pro",
+        "alternateName": "StyleSnap Pro CSS, Tailwind & Design Token Inspector",
+        "url": "https://stylesnappro.vercel.app/",
+        "image": "https://stylesnappro.vercel.app/assets/img/og.png",
+        "description": "CSS inspector Chrome extension with a 60fps on-page Shadow-DOM HUD. Hover any element to inspect styles, convert CSS to Tailwind v3 or v4, measure spacing, grab SVG assets and export a page's color palette and design tokens as :root CSS variables, JSON or a Tailwind v4 @theme block.",
+        "applicationCategory": "DeveloperApplication",
+        "applicationSubCategory": "Browser extension",
+        "operatingSystem": "Chrome 116+, Windows, macOS, Linux, ChromeOS",
+        "softwareVersion": "3.0.0",
+        "softwareRequirements": "Google Chrome 116 or newer",
+        "isAccessibleForFree": true,
+        "featureList": [
+          "60fps on-page Shadow-DOM inspector HUD",
+          "CSS to Tailwind v3 and v4 converter",
+          "Live box model with margin, border and padding",
+          "Alt-key distance rulers between elements",
+          "SVG and image asset grabber",
+          "Website color palette and typography extraction",
+          "Export design tokens as :root CSS variables, JSON or Tailwind v4 @theme"
+        ],
+        "offers": [
+          { "@type": "Offer", "name": "Free", "price": "0", "priceCurrency": "USD", "description": "Unlimited hover and lock, live box model, 5 clean CSS copies per day." },
+          { "@type": "Offer", "name": "Lifetime Pro", "price": "19.00", "priceCurrency": "USD", "eligibleRegion": { "@type": "Place", "name": "Worldwide excluding India" }, "description": "One-time payment. Unlimited CSS copies, 1-click Tailwind, token export, rulers and asset grabber." },
+          { "@type": "Offer", "name": "Lifetime Pro (India)", "price": "299.00", "priceCurrency": "INR", "eligibleRegion": { "@type": "Country", "name": "IN" }, "description": "One-time payment. Unlimited CSS copies, 1-click Tailwind, token export, rulers and asset grabber." }
+        ],
+        "publisher": { "@id": "https://stylesnappro.vercel.app/#org" }
+      },
+      {
+        "@type": "Organization",
+        "@id": "https://stylesnappro.vercel.app/#org",
+        "name": "Arthnode Systems",
+        "email": "arthnodesystems@gmail.com",
+        "url": "https://stylesnappro.vercel.app/",
+        "logo": "https://stylesnappro.vercel.app/assets/img/apple-touch-icon.png"
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://stylesnappro.vercel.app/#website",
+        "url": "https://stylesnappro.vercel.app/",
+        "name": "StyleSnap Pro",
+        "publisher": { "@id": "https://stylesnappro.vercel.app/#org" }
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://stylesnappro.vercel.app/#faq",
+        "mainEntity": [
+          { "@type": "Question", "name": "Is StyleSnap Pro free?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Hovering, locking and the live box model are unlimited and free forever, and you get 5 clean CSS copies every day. The one-time Lifetime Pro pass adds unlimited copies, 1-click Tailwind, design-token export, Alt distance rulers and the SVG and asset grabber." } },
+          { "@type": "Question", "name": "How accurate is the CSS to Tailwind conversion?", "acceptedAnswer": { "@type": "Answer", "text": "In our benchmark, a page built with real Tailwind 3.4 and 4.1 was rendered in Chromium and every element converted back from its computed style. StyleSnap reproduced 95.7% of the authored v3 classes and 95.2% of the v4 classes exactly. It prefers standard utilities such as p-4, rounded-xl and violet-600, and only falls back to arbitrary values like p-[13px] when no standard class exists." } },
+          { "@type": "Question", "name": "Does it support Tailwind CSS v4?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Switch between Tailwind v3 and v4 output at any time. v4 output uses the v4 scale names, the dynamic spacing scale, and the token exporter can write a ready-to-paste @theme block." } },
+          { "@type": "Question", "name": "Does StyleSnap Pro send my browsing data anywhere?", "acceptedAnswer": { "@type": "Answer", "text": "No. All inspection runs locally in your browser with only the activeTab, scripting and storage permissions. Page content, styles and browsing history never leave your computer." } },
+          { "@type": "Question", "name": "Is Lifetime Pro a subscription?", "acceptedAnswer": { "@type": "Answer", "text": "No. It is a single one-time payment with no renewals. It unlocks Pro in both the Web Studio and the Chrome extension on your computer." } },
+          { "@type": "Question", "name": "How do I activate Pro after paying?", "acceptedAnswer": { "@type": "Answer", "text": "After checkout you return to this site with your payment ID filled in. Enter the email you paid with and click Activate. If the StyleSnap Pro extension is installed in the same Chrome profile, it unlocks automatically. You can also paste your payment ID into the extension popup." } },
+          { "@type": "Question", "name": "Which browsers are supported?", "acceptedAnswer": { "@type": "Answer", "text": "Google Chrome 116 or newer on Windows, macOS, Linux and ChromeOS. Chromium browsers that install from the Chrome Web Store, such as Edge and Brave, generally work too." } },
+          { "@type": "Question", "name": "What counts as a CSS copy on the free plan?", "acceptedAnswer": { "@type": "Answer", "text": "Each click on Copy CSS, or pressing C in the HUD, uses one of your 5 daily copies. Hovering, locking, reading the CSS on screen and the box model never count. The counter resets at midnight in your local time." } }
+        ]
       }
-    }
+    ]
+  }
   </script>
-  <style>
-    .studio-dots {
-      background-image: radial-gradient(rgba(168, 85, 247, 0.16) 1px, transparent 1px);
-      background-size: 22px 22px;
-    }
-    .glow-violet {
-      box-shadow: 0 0 60px -12px rgba(168, 85, 247, 0.32), 0 0 30px -10px rgba(236, 72, 153, 0.2);
-    }
-    .inspect-target {
-      transition: all 0.15s ease;
-      cursor: crosshair;
-      position: relative;
-    }
-    .inspect-target.active-laser {
-      outline: 2px solid #A855F7 !important;
-      outline-offset: 3px;
-      box-shadow: 0 0 0 4px rgba(236, 72, 153, 0.22), 0 10px 30px -5px rgba(168, 85, 247, 0.35) !important;
-    }
-  </style>
+
+  <script src="/assets/js/engine/color.js" defer></script>
+  <script src="/assets/js/engine/cssgen.js" defer></script>
+  <script src="/assets/js/engine/tailwind.js" defer></script>
+  <script src="/assets/js/engine/scanner.js" defer></script>
+  <script src="/assets/js/site.js" defer></script>
 </head>
-<body class="bg-[#06050B] text-slate-100 font-sans antialiased selection:bg-fuchsia-500 selection:text-white">
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
 
-  <!-- Ambient Studio Spotlights -->
-  <div class="fixed top-0 left-1/4 w-[650px] h-[380px] bg-violet-600/15 blur-[130px] pointer-events-none -z-10"></div>
-  <div class="fixed top-20 right-1/4 w-[550px] h-[340px] bg-pink-600/10 blur-[130px] pointer-events-none -z-10"></div>
-
-  <!-- Top Computer License Status Bar -->
-  <div id="deviceStatusBar" class="bg-[#0B0914] border-b border-violet-950/80 px-4 py-2 text-xs">
-    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
-      <div class="flex items-center gap-2.5">
-        <span id="statusDot" class="w-2 h-2 rounded-full bg-pink-400 animate-pulse"></span>
-        <span id="devicePlanLabel" class="font-medium text-slate-300">
-          Computer Status: <strong class="text-pink-400">FREE STUDIO TIER (Unlimited Hover • 5 CSS Copies/Day • Pro Tailwind Lock)</strong>
-        </span>
-        <span id="deviceIdBadge" class="hidden sm:inline-block font-mono text-[10px] text-violet-300/70 bg-[#120F24] px-2 py-0.5 rounded border border-violet-900/50"></span>
-      </div>
-      <div class="flex items-center gap-4">
-        <button id="openActivateModalBtn" class="text-violet-400 hover:text-pink-300 font-bold underline cursor-pointer transition">
-          Already Purchased? Activate Lifetime Pro on This Computer
+  <header class="nav" id="top">
+    <div class="wrap nav-inner">
+      <a class="brand" href="#top" aria-label="StyleSnap Pro home">
+        <img src="/assets/img/favicon.svg" alt="" width="32" height="32" />
+        <span class="brand-name">StyleSnap<b>Pro</b></span>
+        <span class="ver">v3</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#studio">Studio</a>
+        <a href="#features">Features</a>
+        <a href="#tokens">Tokens</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <div class="nav-cta">
+        <button class="plan-pill" id="planPill" type="button" aria-haspopup="dialog" aria-controls="activateDialog">
+          <span class="dot" aria-hidden="true"></span><span id="planPillText">Free</span>
         </button>
+        <a class="btn btn-primary btn-sm" href="#install" data-store-link>Add to Chrome</a>
       </div>
-    </div>
-  </div>
-
-  <!-- Floating Glass Navbar -->
-  <nav class="sticky top-0 z-40 border-b border-white/10 bg-[#06050B]/85 backdrop-blur-xl">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-600 via-purple-600 to-pink-500 p-[1px] shadow-lg shadow-purple-500/25">
-          <div class="w-full h-full bg-[#090712] rounded-xl flex items-center justify-center">
-            <span class="w-4 h-4 rounded-full border-2 border-white flex items-center justify-center">
-              <span class="w-1.5 h-1.5 rounded-full bg-pink-400"></span>
-            </span>
-          </div>
-        </div>
-        <div>
-          <span class="font-display text-xl font-bold tracking-tight text-white">StyleSnap<span class="bg-gradient-to-r from-violet-400 to-pink-400 bg-clip-text text-transparent">Pro</span></span>
-          <span class="hidden sm:inline-block ml-2 text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-md bg-violet-500/15 text-violet-300 border border-violet-500/30">v2.1 On-Page HUD</span>
-        </div>
-      </div>
-
-      <div class="flex items-center gap-4 sm:gap-6">
-        <a href="#studio-playground" class="text-sm font-medium text-slate-300 hover:text-white transition">Live HUD Studio</a>
-        <a href="#bento-features" class="text-sm font-medium text-slate-300 hover:text-white transition hidden md:block">Bento Architecture</a>
-        <a href="#pricing" class="text-sm font-medium text-slate-300 hover:text-white transition">Pricing</a>
-        <a href="#install" class="px-4 sm:px-5 py-2 rounded-xl bg-gradient-to-r from-violet-600 to-pink-500 hover:from-violet-500 hover:to-pink-400 text-white text-sm font-bold shadow-lg shadow-violet-600/25 transition transform hover:-translate-y-0.5">
-          Add to Chrome
-        </a>
-      </div>
-    </div>
-  </nav>
-
-  <!-- Hero Section -->
-  <header class="max-w-6xl mx-auto px-4 pt-14 sm:pt-20 pb-12 text-center">
-    <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-violet-950/60 border border-violet-500/30 text-violet-300 text-xs font-semibold mb-6">
-      <span class="text-pink-400">✦</span>
-      <span>Built for Frontend Engineers, UI/UX Designers &amp; Tailwind Teams</span>
-    </div>
-
-    <h1 class="font-display text-4xl sm:text-6xl lg:text-7xl font-bold tracking-tight text-white leading-[1.08] max-w-4xl mx-auto">
-      Hover Any Element.<br />
-      <span class="bg-gradient-to-r from-violet-400 via-fuchsia-400 to-cyan-300 bg-clip-text text-transparent">Copy Clean CSS &amp; Tailwind</span> in 1 Click.
-    </h1>
-
-    <p class="mt-5 text-base sm:text-lg text-slate-400 max-w-2xl mx-auto leading-relaxed">
-      Ditch slow Chrome DevTools digging. StyleSnap Pro injects a 60fps <strong>Shadow-DOM Floating HUD</strong> right onto any webpage—or let you inspect &amp; convert UI components in our live web studio below.
-    </p>
-
-    <div class="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
-      <a href="#studio-playground" class="w-full sm:w-auto px-8 py-4 rounded-xl bg-gradient-to-r from-violet-600 via-purple-600 to-pink-500 hover:from-violet-500 hover:to-pink-400 text-white font-bold text-base shadow-xl shadow-purple-600/30 transition transform hover:-translate-y-0.5">
-        ✦ Launch Interactive HUD Studio (Free)
-      </a>
-      <a id="heroBuyBtn" href="https://rzp.io/rzp/tablesnap-pro" target="_blank" class="w-full sm:w-auto px-8 py-4 rounded-xl bg-[#110E20] hover:bg-[#19142E] border border-violet-500/30 text-white font-semibold text-base transition">
-        <span id="heroBuyText">Get Lifetime Pro Pass (₹299)</span>
-      </a>
-    </div>
-
-    <div class="mt-7 flex flex-wrap items-center justify-center gap-6 text-xs text-slate-500">
-      <span class="flex items-center gap-1.5"><span class="text-violet-400">✦</span> Floating On-Page Shadow-DOM HUD</span>
-      <span class="flex items-center gap-1.5"><span class="text-pink-400">✦</span> Instant CSS-to-Tailwind Translator</span>
-      <span class="flex items-center gap-1.5"><span class="text-cyan-400">✦</span> Full Page :root Color Palette Extractor</span>
-      <span class="flex items-center gap-1.5"><span class="text-emerald-400">✦</span> 100% Local On-Device Privacy</span>
     </div>
   </header>
 
-  <!-- Interactive Live Studio Playground (Left: Live UI Canvas | Right: Floating StyleSnap HUD) -->
-  <section id="studio-playground" class="max-w-7xl mx-auto px-4 py-8">
-    <div class="rounded-3xl border border-violet-500/30 bg-[#0B0915] p-3 sm:p-5 glow-violet">
-      <!-- Top Studio Window Bar -->
-      <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-[#07060E] rounded-2xl border border-white/10 mb-4">
-        <div class="flex items-center gap-2">
-          <span class="w-3 h-3 rounded-full bg-rose-500"></span>
-          <span class="w-3 h-3 rounded-full bg-amber-500"></span>
-          <span class="w-3 h-3 rounded-full bg-emerald-500"></span>
-          <span class="ml-2 font-mono text-xs text-slate-400">stylesnap://interactive-hud-studio</span>
+  <main id="main">
+    <!-- ===================================================== HERO -->
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="spark">✦</span> v3.0 · CSS, Tailwind &amp; design-token inspector for Chrome</p>
+          <h1>Hover any element.<br /><span class="grad-text">Ship its CSS &amp; Tailwind</span> in one click.</h1>
+          <p class="lede">StyleSnap Pro puts a 60fps Shadow-DOM HUD on top of any website. Read the real computed styles, convert them to Tailwind v3 or v4, measure spacing like in Figma, and export the whole page's palette as design tokens. Nothing leaves your browser.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary btn-lg" href="#studio">Try the live HUD studio</a>
+            <a class="btn btn-ghost btn-lg" data-buy href="#pricing" target="_blank" rel="noopener">Lifetime Pro · <span data-price></span></a>
+          </div>
+          <ul class="hero-proof" aria-label="Highlights">
+            <li><b>60fps</b><span>rAF overlay, zero layout thrash</span></li>
+            <li><b>95%+</b><span>exact Tailwind v3 &amp; v4 classes</span></li>
+            <li><b>3</b><span>permissions. No host access.</span></li>
+            <li><b>0 bytes</b><span>of page data sent</span></li>
+          </ul>
         </div>
-        <div class="flex items-center gap-3">
-          <span id="usageCounterBadge" class="font-mono text-xs px-3 py-1 rounded-full bg-pink-500/15 text-pink-300 border border-pink-500/30">
-            Free Daily Quota: 5 / 5 Clean CSS Copies Left
-          </span>
-          <button id="simulateLimitBtn" class="text-xs font-mono px-3 py-1 rounded-lg bg-[#16122B] hover:bg-[#211B3E] text-violet-300 border border-violet-500/30 transition">
-            ⚡ Simulate 5/5 Daily Copies Used (Test Paywall)
-          </button>
-        </div>
-      </div>
 
-      <!-- Free Tier Limit Reached Banner -->
-      <div id="freeLimitBanner" class="hidden mb-4 p-4 rounded-2xl bg-gradient-to-r from-pink-950/60 via-violet-950/60 to-indigo-950/60 border border-pink-500/40 flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div class="text-xs text-pink-100">
-          <strong class="text-pink-400 text-sm block mb-0.5">🔒 Free Daily Copy Limit Reached (5 / 5 Clean CSS Copies Used Today) — Or Pro Feature Locked</strong>
-          Unlock StyleSnap Pro once for unlimited Clean CSS copies, 1-Click Tailwind CSS conversion, and full-page :root CSS/JSON token downloads forever on this computer.
-        </div>
-        <div class="flex items-center gap-2.5 shrink-0">
-          <a id="bannerBuyLink" href="https://rzp.io/rzp/tablesnap-pro" target="_blank" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-violet-500 to-pink-500 text-white font-extrabold text-xs shadow-lg transition">
-            Unlock Unlimited Pro
-          </a>
-          <button id="bannerActivateBtn" class="px-3.5 py-2.5 rounded-xl bg-[#16122B] hover:bg-[#231D42] text-violet-200 font-semibold text-xs border border-violet-500/30 transition">
-            I Paid — Activate
-          </button>
-        </div>
-      </div>
-
-      <!-- Split Studio Grid -->
-      <div class="grid lg:grid-cols-12 gap-5 items-stretch">
-        <!-- Left 7 Columns: Interactive Component Canvas -->
-        <div class="lg:col-span-7 rounded-2xl bg-[#0E0C1D] border border-white/10 p-5 studio-dots flex flex-col justify-between">
-          <div>
-            <div class="flex items-center justify-between mb-4">
-              <div>
-                <span class="text-[11px] font-mono uppercase tracking-wider text-violet-400 font-bold">Step 1 • Interactive Target Canvas</span>
-                <h2 class="text-lg font-bold text-white">Click or Hover Any UI Component Below to Inspect</h2>
+        <div class="hero-visual" aria-hidden="true">
+          <div class="mock-browser">
+            <div class="mock-bar"><i></i><i></i><i></i><span>acme.design/pricing</span></div>
+            <div class="mock-page">
+              <div class="mock-nav"><span class="mock-logo"></span><span class="mock-link"></span><span class="mock-link"></span><span class="mock-link"></span></div>
+              <div class="mock-h"></div>
+              <div class="mock-p"></div>
+              <div class="mock-p short"></div>
+              <div class="mock-row">
+                <div class="mock-card"><span class="mock-chip"></span><span class="mock-line"></span><span class="mock-line s"></span></div>
+                <div class="mock-card hot"><span class="mock-chip"></span><span class="mock-line"></span><span class="mock-line s"></span><span class="mock-btn">Get started</span></div>
               </div>
-              <span id="laserCoordsBadge" class="font-mono text-[11px] px-2.5 py-1 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
-                &lt;button.cta-gradient&gt; • 240 × 48 px
-              </span>
+              <div class="laser"><span class="laser-pad"></span><span class="laser-tag">button.cta · 172×44</span></div>
+              <div class="ruler-demo"><span class="r-line"></span><span class="r-label">24</span></div>
             </div>
+          </div>
+          <div class="mock-hud">
+            <div class="mh-head"><span class="mh-tag">&lt;button.cta&gt;</span><span class="mh-lock">LOCKED ★</span></div>
+            <div class="mh-swatches"><span style="--c:#7C3AED"></span>violet-600<span style="--c:#FFFFFF"></span>white</div>
+            <pre class="mh-code"><span class="t-k">inline-flex</span> <span class="t-k">items-center</span> <span class="t-v">gap-2</span>
+<span class="t-v">px-6 py-3</span> <span class="t-c">rounded-xl</span>
+<span class="t-c">bg-violet-600</span> <span class="t-k">text-sm</span>
+<span class="t-k">font-semibold</span> <span class="t-c">text-white</span>
+<span class="t-v">shadow-lg</span></pre>
+            <div class="mh-actions"><span class="mh-btn">Copy CSS</span><span class="mh-btn pri">Copy Tailwind</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
 
-            <!-- 6 Interactive Target Components Grid -->
-            <div class="grid sm:grid-cols-2 gap-4 my-2">
-              <!-- Component 1: Gradient Hero Button -->
-              <div data-comp="0" class="inspect-target active-laser p-4 rounded-xl bg-[#131026] border border-white/10 flex flex-col justify-between">
-                <span class="text-[10px] font-mono text-slate-400 mb-2">Component #1 • Primary Action</span>
-                <button type="button" class="w-full py-3 px-5 rounded-xl bg-gradient-to-r from-violet-600 to-pink-500 text-white font-bold text-sm shadow-lg pointer-events-none">
-                  Deploy Production →
-                </button>
-              </div>
+    <!-- ===================================================== STUDIO -->
+    <section class="section" id="studio" aria-labelledby="studio-title">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow"><span class="spark c">●</span> Live HUD Studio</p>
+          <h2 id="studio-title">The real inspector, running on this page.</h2>
+          <p>This is the same engine that ships in the extension. Hover anything in the sample app, click to lock it, and hold <kbd>Alt</kbd> over another element to measure the gap.</p>
+        </div>
 
-              <!-- Component 2: Glassmorphic Revenue Metric Card -->
-              <div data-comp="1" class="inspect-target p-4 rounded-xl bg-white/5 backdrop-blur-md border border-white/15 flex flex-col justify-between">
-                <div class="flex items-center justify-between">
-                  <span class="text-xs font-medium text-slate-400">Monthly Recurring</span>
-                  <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">+42.8%</span>
-                </div>
-                <div class="text-2xl font-display font-bold text-white mt-2">$48,920.00</div>
-              </div>
-
-              <!-- Component 3: Neon Status Pill Badge -->
-              <div data-comp="2" class="inspect-target p-4 rounded-xl bg-[#131026] border border-white/10 flex items-center justify-center">
-                <span class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-300 text-xs font-bold tracking-wide">
-                  <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
-                  SYSTEMS 100% OPERATIONAL
-                </span>
-              </div>
-
-              <!-- Component 4: Code Snippet Card -->
-              <div data-comp="3" class="inspect-target p-4 rounded-xl bg-[#07060C] border border-violet-500/30 font-mono text-xs text-violet-300">
-                <div class="text-[10px] text-slate-500 mb-1">// tailwind.config.js</div>
-                <div>theme: { extend: { colors: { neon: '#A855F7' } } }</div>
-              </div>
-
-              <!-- Component 5: Developer Profile Pill -->
-              <div data-comp="4" class="inspect-target p-3.5 rounded-xl bg-[#16132B] border border-fuchsia-500/30 flex items-center gap-3">
-                <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-pink-500 to-violet-500 flex items-center justify-center text-white font-bold text-sm">
-                  AS
-                </div>
-                <div>
-                  <div class="text-xs font-bold text-white">Arthnode Studio</div>
-                  <div class="text-[11px] text-pink-300">Pro Design System</div>
-                </div>
-              </div>
-
-              <!-- Component 6: Command Search Input -->
-              <div data-comp="5" class="inspect-target p-3.5 rounded-xl bg-[#090812] border border-slate-700/80 flex items-center justify-between text-xs text-slate-400">
-                <span>🔍 Search UI components...</span>
-                <kbd class="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono text-[10px]">⌘K</kbd>
-              </div>
+        <div class="studio" id="studioApp">
+          <div class="studio-bar">
+            <div class="studio-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+            <div class="studio-url" aria-hidden="true"><span class="lock-ico">⌁</span> nebula.app/dashboard</div>
+            <div class="studio-tools">
+              <button type="button" class="chip-btn" id="rulerToggle" aria-pressed="false" title="Distance rulers (or hold Alt)">📏 Rulers</button>
+              <span class="quota-pill" id="quotaPill" title="Free clean CSS copies left today"><b id="quotaLeft">5</b>/5 CSS copies today</span>
             </div>
           </div>
 
-          <!-- Custom CSS / HTML Snippet Parser Box -->
-          <div class="mt-4 pt-4 border-t border-white/10">
-            <label for="customCssInput" class="block text-[11px] font-mono uppercase text-pink-400 font-bold mb-1.5">
-              Or Paste Any Raw CSS Rule / HTML Tag to Convert to Tailwind:
+          <div class="studio-grid">
+            <div class="canvas-wrap" id="canvasWrap">
+              <p class="canvas-hint" id="canvasHint">Hover to inspect · Click to lock · <kbd>Alt</kbd> to measure</p>
+
+              <!-- Sample app. Every element is inspectable. Styles live in site.css under .nb- -->
+              <div class="canvas nb" id="canvas" data-inspect-root>
+                <div class="nb-top">
+                  <div class="nb-logo">
+                    <svg class="nb-mark" viewBox="0 0 32 32" width="28" height="28" aria-label="Nebula logo" role="img">
+                      <defs><linearGradient id="nbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8B5CF6"/><stop offset="1" stop-color="#EC4899"/></linearGradient></defs>
+                      <rect width="32" height="32" rx="9" fill="url(#nbg)"/>
+                      <path d="M10 21V11l12 10V11" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    <span class="nb-brand">Nebula</span>
+                  </div>
+                  <nav class="nb-tabs" aria-label="Sample tabs">
+                    <span class="nb-tab is-on">Overview</span>
+                    <span class="nb-tab">Projects</span>
+                    <span class="nb-tab">Billing</span>
+                  </nav>
+                  <img class="nb-avatar" alt="Avatar" width="36" height="36" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='18' fill='%2306B6D4'/%3E%3Ccircle cx='18' cy='14' r='6' fill='%23ECFEFF'/%3E%3Cpath d='M7 31c2-6 6-9 11-9s9 3 11 9' fill='%23ECFEFF'/%3E%3C/svg%3E" />
+                </div>
+
+                <div class="nb-hero">
+                  <span class="nb-badge"><span class="nb-pulse"></span>Live · 3 deploys today</span>
+                  <h3 class="nb-title">Good evening, Priya</h3>
+                  <p class="nb-sub">Your workspace shipped 14 releases this week. Two need a review.</p>
+                </div>
+
+                <div class="nb-stats">
+                  <div class="nb-stat">
+                    <span class="nb-stat-label">Revenue</span>
+                    <strong class="nb-stat-value">$48.2k</strong>
+                    <span class="nb-delta up">▲ 12.4%</span>
+                  </div>
+                  <div class="nb-stat">
+                    <span class="nb-stat-label">Active users</span>
+                    <strong class="nb-stat-value">9,381</strong>
+                    <span class="nb-delta up">▲ 4.1%</span>
+                  </div>
+                  <div class="nb-stat">
+                    <span class="nb-stat-label">Churn</span>
+                    <strong class="nb-stat-value">1.8%</strong>
+                    <span class="nb-delta down">▼ 0.3%</span>
+                  </div>
+                </div>
+
+                <div class="nb-row">
+                  <label class="nb-search">
+                    <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><circle cx="9" cy="9" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="m14 14 4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    <input type="text" placeholder="Search projects…" aria-label="Sample search" tabindex="-1" />
+                    <kbd class="nb-kbd">⌘K</kbd>
+                  </label>
+                  <button type="button" class="nb-btn" tabindex="-1">
+                    <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+                    New project
+                  </button>
+                </div>
+
+                <div class="nb-plan">
+                  <div class="nb-plan-head">
+                    <span class="nb-plan-name">Team plan</span>
+                    <span class="nb-toggle" role="presentation"><span class="nb-knob"></span></span>
+                  </div>
+                  <p class="nb-plan-price"><b>$24</b> / seat / month</p>
+                  <ul class="nb-list">
+                    <li>Unlimited previews</li>
+                    <li>Role-based access</li>
+                  </ul>
+                </div>
+              </div>
+
+              <div class="overlay" id="overlay" aria-hidden="true">
+                <div class="ov-box ov-margin"></div>
+                <div class="ov-box ov-border"></div>
+                <div class="ov-box ov-padding"></div>
+                <div class="ov-box ov-content"></div>
+                <div class="ov-lock"></div>
+                <svg class="ov-rulers" id="rulers"></svg>
+              </div>
+              <div class="cursor-tip" id="tip" role="status" aria-live="off" hidden></div>
+            </div>
+
+            <!-- HUD readout -->
+            <aside class="hud" id="hud" aria-label="StyleSnap HUD">
+              <div class="hud-head">
+                <div>
+                  <div class="hud-tag" id="hudTag">Hover the sample app</div>
+                  <div class="hud-meta" id="hudMeta">Every element is inspectable</div>
+                </div>
+                <span class="hud-state" id="hudState">HOVER</span>
+              </div>
+
+              <div class="hud-facts" id="hudFacts">
+                <div class="fact"><span>Text</span><b id="fText">—</b></div>
+                <div class="fact"><span>Background</span><b id="fBg">—</b></div>
+                <div class="fact"><span>Font</span><b id="fFont">—</b></div>
+                <div class="fact"><span>Contrast</span><b id="fContrast">—</b></div>
+              </div>
+
+              <div class="hud-tabs" role="tablist" aria-label="HUD views">
+                <button role="tab" class="hud-tab is-on" data-tab="css" aria-selected="true">CSS</button>
+                <button role="tab" class="hud-tab" data-tab="tw" aria-selected="false">Tailwind <span class="lk" data-pro-chip>PRO</span></button>
+                <button role="tab" class="hud-tab" data-tab="box" aria-selected="false">Box</button>
+                <button role="tab" class="hud-tab" data-tab="assets" aria-selected="false">Assets <span class="lk" data-pro-chip>PRO</span></button>
+              </div>
+
+              <div class="hud-body" id="hudBody">
+                <pre class="code" id="hudCode" tabindex="0" aria-label="Generated code"><span class="c-dim">/* Hover an element to read its clean CSS */</span></pre>
+                <div class="boxmodel" id="hudBox" hidden></div>
+                <div class="assets" id="hudAssets" hidden></div>
+              </div>
+
+              <div class="hud-actions">
+                <div class="seg" role="group" aria-label="Tailwind version">
+                  <button type="button" class="seg-btn is-on" data-tw="v3" aria-pressed="true">v3</button>
+                  <button type="button" class="seg-btn" data-tw="v4" aria-pressed="false">v4</button>
+                </div>
+                <button type="button" class="btn btn-soft btn-sm" id="copyCssBtn">Copy CSS <kbd>C</kbd></button>
+                <button type="button" class="btn btn-primary btn-sm" id="copyTwBtn">Copy Tailwind <kbd>T</kbd></button>
+              </div>
+              <p class="hud-keys"><kbd>Space</kbd> lock · <kbd>↑</kbd><kbd>↓</kbd> parent/child · <kbd>←</kbd><kbd>→</kbd> siblings · <kbd>Esc</kbd> unlock</p>
+            </aside>
+          </div>
+        </div>
+
+        <!-- CSS → Tailwind converter -->
+        <div class="converter" id="converter">
+          <div class="conv-head">
+            <div>
+              <h3>CSS → Tailwind converter</h3>
+              <p>Paste any CSS declarations. The browser computes them and the StyleSnap engine maps them to the closest standard utilities.</p>
+            </div>
+            <div class="conv-presets" role="group" aria-label="Examples">
+              <button type="button" class="chip-btn" data-preset="button">Button</button>
+              <button type="button" class="chip-btn" data-preset="card">Glass card</button>
+              <button type="button" class="chip-btn" data-preset="flex">Flex row</button>
+              <button type="button" class="chip-btn" data-preset="grid">Grid</button>
+              <button type="button" class="chip-btn" data-preset="type">Heading</button>
+            </div>
+          </div>
+          <div class="conv-grid">
+            <label class="conv-in">
+              <span class="conv-label">CSS input</span>
+              <textarea id="convInput" spellcheck="false" autocomplete="off" aria-label="CSS to convert"></textarea>
             </label>
-            <div class="flex gap-2">
-              <input id="customCssInput" type="text" placeholder="e.g. display: flex; align-items: center; padding: 16px; border-radius: 12px; background: #7c3aed;" class="flex-1 px-3.5 py-2 rounded-xl bg-[#07060E] border border-violet-900/70 text-xs font-mono text-white focus:border-pink-500 focus:outline-none" />
-              <button id="convertCustomBtn" class="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-bold text-xs transition shrink-0">
-                Convert →
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Right 5 Columns: Live StyleSnap Floating HUD Inspector -->
-        <div class="lg:col-span-5 rounded-2xl bg-[#090713] border-2 border-violet-500/60 p-5 flex flex-col justify-between shadow-2xl">
-          <div>
-            <!-- HUD Top Header -->
-            <div class="flex items-center justify-between pb-3 border-b border-white/10">
-              <div class="flex items-center gap-2">
-                <span class="text-pink-400 font-bold">✦</span>
-                <span class="font-display font-bold text-white text-sm">StyleSnap On-Page HUD</span>
-                <span id="hudPinBadge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-bold">
-                  LOCKED ★
-                </span>
+            <div class="conv-out">
+              <div class="conv-label-row">
+                <span class="conv-label">Tailwind <span id="convVer">v3</span></span>
+                <span class="conv-stats" id="convStats"></span>
               </div>
-              <span id="hudBoxSize" class="font-mono text-xs text-violet-300">240 × 48 px</span>
-            </div>
-
-            <!-- 4 Spec Pills -->
-            <div class="grid grid-cols-2 gap-2.5 my-3.5">
-              <div class="p-2.5 rounded-xl bg-[#120F24] border border-white/10">
-                <div class="text-[10px] font-mono uppercase text-slate-400">Element Tag</div>
-                <div id="hudTagVal" class="font-mono text-xs font-bold text-violet-300 mt-0.5">&lt;button.cta-gradient&gt;</div>
-              </div>
-              <div class="p-2.5 rounded-xl bg-[#120F24] border border-white/10">
-                <div class="text-[10px] font-mono uppercase text-slate-400">Typography</div>
-                <div id="hudFontVal" class="text-xs font-bold text-white mt-0.5">Plus Jakarta Sans • 14px</div>
-              </div>
-              <div class="p-2.5 rounded-xl bg-[#120F24] border border-white/10 flex items-center justify-between">
-                <div>
-                  <div class="text-[10px] font-mono uppercase text-slate-400">Text Hex</div>
-                  <div id="hudTextHex" class="font-mono text-xs font-bold text-white mt-0.5">#FFFFFF</div>
+              <div class="tw-chips" id="convOut" aria-live="polite"></div>
+              <div class="conv-actions">
+                <div class="seg" role="group" aria-label="Tailwind version for converter">
+                  <button type="button" class="seg-btn is-on" data-conv-tw="v3" aria-pressed="true">v3</button>
+                  <button type="button" class="seg-btn" data-conv-tw="v4" aria-pressed="false">v4</button>
                 </div>
-                <span id="hudTextSwatch" class="w-6 h-6 rounded-lg border border-white/30" style="background:#FFFFFF;"></span>
-              </div>
-              <div class="p-2.5 rounded-xl bg-[#120F24] border border-white/10 flex items-center justify-between">
-                <div>
-                  <div class="text-[10px] font-mono uppercase text-slate-400">Surface Fill</div>
-                  <div id="hudBgHex" class="font-mono text-xs font-bold text-pink-300 mt-0.5">#7C3AED</div>
-                </div>
-                <span id="hudBgSwatch" class="w-6 h-6 rounded-lg border border-white/30" style="background:#7C3AED;"></span>
+                <button type="button" class="btn btn-primary btn-sm" id="convCopy">Copy classes</button>
               </div>
             </div>
+          </div>
+          <div class="conv-sandbox" id="convSandbox" aria-hidden="true"><div id="convTarget">Sample</div></div>
+        </div>
+      </div>
+    </section>
 
-            <!-- Computed Clean CSS Output -->
-            <div class="rounded-xl bg-[#05040A] border border-white/10 p-3 mb-3">
-              <div class="flex items-center justify-between mb-1.5">
-                <span class="text-[10px] font-mono uppercase tracking-wider text-violet-400 font-bold">Computed Clean CSS</span>
-                <button id="btnCopyCss" class="px-2.5 py-1 rounded-md bg-violet-600/30 hover:bg-violet-600 text-violet-200 hover:text-white text-[11px] font-bold transition">
-                  📋 Copy CSS
-                </button>
-              </div>
-              <pre id="hudCssCode" class="font-mono text-[11px] text-slate-300 overflow-x-auto whitespace-pre-wrap leading-relaxed">font-family: 'Plus Jakarta Sans', sans-serif;
-font-size: 14px;
-font-weight: 700;
-color: #FFFFFF;
-background: linear-gradient(90deg, #7C3AED, #EC4899);
-padding: 12px 20px;
-border-radius: 12px;</pre>
+    <!-- ===================================================== FEATURES -->
+    <section class="section" id="features" aria-labelledby="features-title">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow"><span class="spark p">◆</span> What's new in v3</p>
+          <h2 id="features-title">Everything DevTools makes you dig for, one hover away.</h2>
+        </div>
+
+        <div class="bento">
+          <article class="tile tile-hud">
+            <div class="tile-ico" aria-hidden="true">◎</div>
+            <h3>60fps Shadow-DOM HUD</h3>
+            <p>The HUD lives in a closed shadow root in the browser's top layer. Host CSS can't break it and it can't leak into the page. Overlay updates are batched in <code>requestAnimationFrame</code>, so even heavy pages stay smooth.</p>
+            <div class="hud-mini" aria-hidden="true">
+              <span class="hm-row"><i style="--c:#A855F7"></i>h2.title<em>640×44</em></span>
+              <span class="hm-row"><i style="--c:#22D3EE"></i>Space Grotesk 36/40 · 700</span>
+              <span class="hm-row"><i style="--c:#EC4899"></i>#F4F2FF on #0B0915 · 17.8:1 AAA</span>
             </div>
+          </article>
 
-            <!-- Auto Tailwind CSS Output -->
-            <div class="rounded-xl bg-[#05040A] border border-pink-500/30 p-3">
-              <div class="flex items-center justify-between mb-1.5">
-                <span class="text-[10px] font-mono uppercase tracking-wider text-pink-400 font-bold">Auto Tailwind Utility Classes</span>
-                <button id="btnCopyTailwind" class="px-2.5 py-1 rounded-md bg-pink-500/30 hover:bg-pink-500 text-pink-200 hover:text-white text-[11px] font-bold transition">
-                  ⚡ Copy Tailwind
-                </button>
-              </div>
-              <pre id="hudTailwindCode" class="font-mono text-xs text-pink-200 font-semibold overflow-x-auto whitespace-pre-wrap">w-full py-3 px-5 rounded-xl bg-gradient-to-r from-violet-600 to-pink-500 text-white font-bold text-sm shadow-lg</pre>
+          <article class="tile tile-tw">
+            <div class="tile-ico" aria-hidden="true">≋</div>
+            <h3>Tailwind v3 &amp; v4 engine</h3>
+            <p>Standard scale first: <code>16px</code> becomes <code>p-4</code>, not <code>p-[16px]</code>. Flex, grid, gap, gradients, shadows, radii, typography and the nearest palette colour, in OKLab.</p>
+            <div class="bench" aria-label="Accuracy benchmark">
+              <div class="bench-row"><span>v3.4</span><div class="bar"><i style="--w:95.7%"></i></div><b>95.7%</b></div>
+              <div class="bench-row"><span>v4.1</span><div class="bar"><i style="--w:95.2%"></i></div><b>95.2%</b></div>
+              <small>Authored classes reproduced exactly from computed styles, 230-class benchmark.</small>
+            </div>
+          </article>
+
+          <article class="tile tile-box">
+            <div class="tile-ico" aria-hidden="true">▣</div>
+            <h3>Live box model</h3>
+            <p>Margin, border, padding and content, drawn on the element and listed in the HUD. Shorthand-collapsed, in pixels you can trust.</p>
+            <div class="box-demo" aria-hidden="true"><div class="bd-m">24<div class="bd-b"><div class="bd-p">16<div class="bd-c">320×48</div></div></div></div></div>
+          </article>
+
+          <article class="tile tile-ruler">
+            <div class="tile-ico" aria-hidden="true">⇹</div>
+            <h3>Alt-key distance rulers</h3>
+            <p>Lock an element, hold <kbd>Alt</kbd> and hover a neighbour. Figma-style lines show the exact gap on every side.</p>
+            <div class="ruler-tile" aria-hidden="true"><span class="rt-a"></span><span class="rt-line"><em>32px</em></span><span class="rt-b"></span></div>
+          </article>
+
+          <article class="tile tile-assets">
+            <div class="tile-ico" aria-hidden="true">⬡</div>
+            <h3>SVG &amp; asset grabber</h3>
+            <p>Every icon and image inside the locked element. Download clean SVG with <code>currentColor</code> resolved, or copy the markup.</p>
+          </article>
+
+          <article class="tile tile-tokens">
+            <div class="tile-ico" aria-hidden="true">◇</div>
+            <h3>Design-system export</h3>
+            <p>Scan a whole page: weighted colour palette, font stacks, type scale, radii, spacing and shadows. Export as <code>:root</code> variables, W3C-style JSON tokens, or a Tailwind v4 <code>@theme</code> block.</p>
+            <div class="swatch-strip" aria-hidden="true"><i style="--c:#06050B"></i><i style="--c:#120F24"></i><i style="--c:#7C3AED"></i><i style="--c:#A855F7"></i><i style="--c:#EC4899"></i><i style="--c:#06B6D4"></i><i style="--c:#F4F2FF"></i></div>
+          </article>
+
+          <article class="tile tile-keys">
+            <div class="tile-ico" aria-hidden="true">⌨</div>
+            <h3>Keyboard first</h3>
+            <ul class="keys">
+              <li><kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd> toggle HUD</li>
+              <li><kbd>Space</kbd> lock / unlock</li>
+              <li><kbd>C</kbd> copy CSS · <kbd>T</kbd> copy Tailwind</li>
+              <li><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> walk the DOM</li>
+            </ul>
+          </article>
+
+          <article class="tile tile-private">
+            <div class="tile-ico" aria-hidden="true">⛨</div>
+            <h3>Private by design</h3>
+            <p>Manifest V3 with only <code>activeTab</code>, <code>scripting</code> and <code>storage</code>. No host permissions, no analytics, no page data sent. It only runs on the tab you start it on.</p>
+          </article>
+        </div>
+
+        <div class="compare" role="region" aria-label="Comparison with Chrome DevTools" tabindex="0">
+          <table>
+            <caption>StyleSnap Pro vs digging in DevTools</caption>
+            <thead><tr><th scope="col">Task</th><th scope="col">Chrome DevTools</th><th scope="col">StyleSnap Pro</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Read an element's key styles</th><td>Scroll the Computed pane</td><td class="yes">One hover</td></tr>
+              <tr><th scope="row">Copy CSS without browser defaults</th><td>Manual cleanup</td><td class="yes">Clean CSS, shorthand-collapsed</td></tr>
+              <tr><th scope="row">Get Tailwind classes</th><td class="no">Not available</td><td class="yes">v3 or v4, standard scale first</td></tr>
+              <tr><th scope="row">Measure distance between elements</th><td>Mental maths</td><td class="yes">Hold Alt</td></tr>
+              <tr><th scope="row">Export a site's palette as tokens</th><td class="no">Not available</td><td class="yes">:root, JSON, @theme</td></tr>
+              <tr><th scope="row">Grab an inline SVG icon</th><td>Copy outerHTML, fix colours</td><td class="yes">One click, colours resolved</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== TOKENS -->
+    <section class="section" id="tokens" aria-labelledby="tokens-title">
+      <div class="wrap tokens-grid">
+        <div class="tokens-copy">
+          <p class="eyebrow"><span class="spark c">◇</span> Design-system scanner</p>
+          <h2 id="tokens-title">Turn any page into design tokens.</h2>
+          <p>Run the real scanner on the Nebula sample app above. It weighs every colour by painted area, merges near-duplicates in OKLab, maps each to its nearest Tailwind name, and collects fonts, type scale, radii and shadows.</p>
+          <button type="button" class="btn btn-primary" id="scanBtn">Scan the sample app</button>
+          <p class="fine" id="scanMeta"></p>
+        </div>
+        <div class="tokens-panel" id="tokensPanel">
+          <div class="palette" id="palette" aria-label="Extracted colour palette"></div>
+          <div class="token-tabs" role="tablist" aria-label="Token formats">
+            <button role="tab" class="hud-tab is-on" data-fmt="root" aria-selected="true">:root CSS</button>
+            <button role="tab" class="hud-tab" data-fmt="json" aria-selected="false">JSON</button>
+            <button role="tab" class="hud-tab" data-fmt="theme" aria-selected="false">v4 @theme</button>
+          </div>
+          <div class="token-code-wrap">
+            <pre class="code" id="tokenCode" tabindex="0"><span class="c-dim">/* Click "Scan the sample app" */</span></pre>
+            <div class="pro-veil" id="tokenVeil" hidden>
+              <p><span class="lk">PRO</span> Full export is part of Lifetime Pro</p>
+              <button type="button" class="btn btn-primary btn-sm" data-upgrade="tokens">Unlock export</button>
             </div>
           </div>
-
-          <!-- Bottom Export Actions -->
-          <div class="mt-4 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
-            <button id="btnDownloadTokens" class="flex-1 py-2.5 px-3 rounded-xl bg-[#16122B] hover:bg-[#231C44] border border-violet-500/40 text-violet-200 font-bold text-xs transition">
-              ⬇ Export Page :root CSS Tokens (.css)
-            </button>
-            <button id="btnCopyJsonTokens" class="py-2.5 px-3 rounded-xl bg-[#16122B] hover:bg-[#231C44] border border-white/10 text-slate-300 font-mono font-bold text-xs transition">
-              { } Design JSON
-            </button>
+          <div class="token-actions">
+            <button type="button" class="btn btn-soft btn-sm" id="tokCopy">Copy</button>
+            <button type="button" class="btn btn-primary btn-sm" id="tokDownload">Download file</button>
           </div>
         </div>
       </div>
+    </section>
 
-      <div id="studioToast" class="hidden mt-4 p-3 rounded-xl bg-violet-500/20 border border-violet-400/40 text-violet-200 text-xs font-bold text-center">
-        ✓ Copied to clipboard!
-      </div>
-    </div>
-  </section>
-
-  <!-- Bento-Grid Architecture Section (Distinct from TableSnap) -->
-  <section id="bento-features" class="max-w-6xl mx-auto px-4 py-20">
-    <div class="text-center max-w-3xl mx-auto mb-14">
-      <span class="text-xs font-mono uppercase tracking-widest text-pink-400 font-bold">Engineered for Speed</span>
-      <h2 class="font-display text-3xl sm:text-4xl font-bold text-white mt-2">Why Our On-Page HUD Beats Standard Extensions</h2>
-      <p class="text-sm text-slate-400 mt-2">Popup-only CSS extensions close the moment you click on the webpage. StyleSnap Pro stays floating inside an isolated Shadow DOM while you work.</p>
-    </div>
-
-    <div class="grid md:grid-cols-3 gap-6">
-      <div class="md:col-span-2 p-8 rounded-3xl bg-gradient-to-br from-[#130F26] to-[#0B0915] border border-violet-500/30 flex flex-col justify-between">
-        <div>
-          <span class="text-xs font-mono px-3 py-1 rounded-full bg-violet-500/20 text-violet-300 border border-violet-500/30">60FPS Laser Bounding Box</span>
-          <h3 class="font-display text-2xl font-bold text-white mt-4">Click Any Element on the Webpage to Freeze &amp; Copy</h3>
-          <p class="text-sm text-slate-400 mt-2 leading-relaxed">
-            When you launch StyleSnap HUD, our lightweight Shadow-DOM inspector docks cleanly in the corner of your screen. Hover over any button, card, or hero headline to preview live styles, and click once to freeze the element so you can copy its CSS or Tailwind classes with zero rush.
-          </p>
+    <!-- ===================================================== HOW -->
+    <section class="section how" aria-labelledby="how-title">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow"><span class="spark p">→</span> Workflow</p>
+          <h2 id="how-title">From "how did they build that?" to your codebase in 10 seconds.</h2>
         </div>
-        <div class="mt-6 grid grid-cols-3 gap-3 pt-6 border-t border-white/10 font-mono text-xs">
-          <div><span class="text-pink-400 font-bold block">0ms</span><span class="text-slate-500 text-[11px]">Shadow-DOM Isolation</span></div>
-          <div><span class="text-cyan-400 font-bold block">Tailwind v3</span><span class="text-slate-500 text-[11px]">Utility Class Generator</span></div>
-          <div><span class="text-emerald-400 font-bold block">100% Local</span><span class="text-slate-500 text-[11px]">Zero Server Uploads</span></div>
+        <ol class="steps">
+          <li><span class="step-n">01</span><h3>Open the HUD</h3><p>Click the toolbar icon or press <kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd> on any tab.</p></li>
+          <li><span class="step-n">02</span><h3>Hover, lock, measure</h3><p>Hover to read styles, <kbd>Space</kbd> to lock, <kbd>Alt</kbd> to see spacing to neighbours.</p></li>
+          <li><span class="step-n">03</span><h3>Copy or export</h3><p>Press <kbd>C</kbd> for clean CSS, <kbd>T</kbd> for Tailwind, or export the page's tokens from the popup.</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ===================================================== PRICING -->
+    <section class="section" id="pricing" aria-labelledby="pricing-title">
+      <div class="wrap">
+        <div class="section-head center">
+          <p class="eyebrow"><span class="spark">✦</span> No subscriptions</p>
+          <h2 id="pricing-title">Free forever. Pro once, for life.</h2>
+          <p>Hover as much as you like on the free plan. Upgrade when you want Tailwind, tokens and unlimited copies.</p>
+        </div>
+
+        <!-- Manual currency switcher stays hidden: region is detected silently from the timezone. -->
+        <div class="hidden" id="currencySwitch" aria-hidden="true">
+          <button type="button" data-currency="INR">INR</button>
+          <button type="button" data-currency="USD">USD</button>
+        </div>
+
+        <div class="plans">
+          <article class="plan">
+            <h3>Free</h3>
+            <p class="plan-price"><span class="amt" data-zero-price></span><span class="per">forever</span></p>
+            <p class="plan-sub">Everything you need to inspect.</p>
+            <ul class="ticks">
+              <li><b>Unlimited</b> hover &amp; lock inspection</li>
+              <li>Live box model, fonts &amp; colours</li>
+              <li><b>5 clean CSS copies</b> per day</li>
+              <li>Tailwind preview (first 3 classes)</li>
+              <li>Page palette preview</li>
+              <li>Web Studio + Chrome extension</li>
+            </ul>
+            <a class="btn btn-soft btn-block" href="#install" data-store-link>Add to Chrome, free</a>
+          </article>
+
+          <article class="plan plan-pro">
+            <span class="plan-flag">Lifetime</span>
+            <h3>Lifetime Pro</h3>
+            <p class="plan-price"><span class="amt" data-price></span><span class="per">one-time</span></p>
+            <p class="plan-sub">Pay once. Web Studio + extension on your computer.</p>
+            <ul class="ticks pro">
+              <li><b>Unlimited</b> clean CSS copies</li>
+              <li><b>1-click Tailwind</b> v3 &amp; v4</li>
+              <li><code>:root</code>, JSON &amp; <code>@theme</code> token export</li>
+              <li>Alt distance rulers</li>
+              <li>SVG &amp; asset grabber</li>
+              <li>Lifetime access, no renewals</li>
+            </ul>
+            <a class="btn btn-primary btn-block btn-lg" data-buy href="#pricing" target="_blank" rel="noopener">Get Lifetime Pro · <span data-price></span></a>
+            <button type="button" class="link-btn" data-open-activate>Already paid? Activate on this computer</button>
+          </article>
+        </div>
+        <p class="fine center">Secure checkout by Razorpay. UPI, cards and wallets accepted where available.</p>
+      </div>
+    </section>
+
+    <!-- ===================================================== FAQ -->
+    <section class="section" id="faq" aria-labelledby="faq-title">
+      <div class="wrap narrow">
+        <div class="section-head center">
+          <p class="eyebrow"><span class="spark c">?</span> FAQ</p>
+          <h2 id="faq-title">Questions, answered.</h2>
+        </div>
+        <div class="faq">
+          <details><summary>Is StyleSnap Pro free?</summary><p>Yes. Hovering, locking and the live box model are unlimited and free forever, and you get 5 clean CSS copies every day. The one-time Lifetime Pro pass adds unlimited copies, 1-click Tailwind, design-token export, Alt distance rulers and the SVG &amp; asset grabber.</p></details>
+          <details><summary>How accurate is the CSS to Tailwind conversion?</summary><p>We render a page built with real Tailwind 3.4 and 4.1 in Chromium and convert every element back from its computed style. StyleSnap reproduces <b>95.7%</b> of the authored v3 classes and <b>95.2%</b> of the v4 classes exactly. It prefers standard utilities like <code>p-4</code>, <code>rounded-xl</code> and <code>violet-600</code>, and only falls back to arbitrary values like <code>p-[13px]</code> when no standard class exists.</p></details>
+          <details><summary>Does it support Tailwind CSS v4?</summary><p>Yes. Switch between v3 and v4 output any time. v4 output uses the v4 scale names and dynamic spacing, and the token exporter writes a ready-to-paste <code>@theme</code> block.</p></details>
+          <details><summary>Does StyleSnap Pro send my browsing data anywhere?</summary><p>No. Inspection runs locally in your browser with only the <code>activeTab</code>, <code>scripting</code> and <code>storage</code> permissions. Page content, styles and browsing history never leave your computer.</p></details>
+          <details><summary>Is Lifetime Pro a subscription?</summary><p>No. It's a single one-time payment with no renewals. It unlocks Pro in both the Web Studio and the Chrome extension on your computer.</p></details>
+          <details><summary>How do I activate Pro after paying?</summary><p>After checkout you come back here with your payment ID filled in. Enter the email you paid with and click Activate. If the extension is installed in the same Chrome profile, it unlocks too. You can also paste your payment ID (<code>pay_…</code>, from your Razorpay receipt) into the extension popup.</p></details>
+          <details><summary>What counts as a CSS copy on the free plan?</summary><p>Each click on Copy CSS, or pressing <kbd>C</kbd> in the HUD, uses one of your 5 daily copies. Hovering, locking, reading the CSS on screen and the box model never count. The counter resets at midnight, local time.</p></details>
+          <details><summary>Which browsers are supported?</summary><p>Google Chrome 116 or newer on Windows, macOS, Linux and ChromeOS. Chromium browsers that install from the Chrome Web Store, like Edge and Brave, generally work too. Like every extension, it can't run on <code>chrome://</code> pages or the Chrome Web Store itself.</p></details>
         </div>
       </div>
+    </section>
 
-      <div class="p-8 rounded-3xl bg-[#0E0C1A] border border-white/10 flex flex-col justify-between">
-        <div>
-          <span class="text-xs font-mono px-3 py-1 rounded-full bg-pink-500/20 text-pink-300 border border-pink-500/30">Design System Scanner</span>
-          <h3 class="font-display text-xl font-bold text-white mt-4">1-Click Page Color Palette &amp; Font Stack</h3>
-          <p class="text-xs text-slate-400 mt-2 leading-relaxed">
-            Open the extension popup on any website to automatically extract its top 8 brand hex colors and typography hierarchy—and export them as a clean <code class="text-pink-300 font-mono">:root</code> CSS stylesheet.
-          </p>
-        </div>
-        <div class="mt-6 flex items-center gap-2">
-          <span class="w-8 h-8 rounded-lg bg-violet-600 border border-white/20"></span>
-          <span class="w-8 h-8 rounded-lg bg-pink-500 border border-white/20"></span>
-          <span class="w-8 h-8 rounded-lg bg-cyan-400 border border-white/20"></span>
-          <span class="w-8 h-8 rounded-lg bg-emerald-400 border border-white/20"></span>
+    <!-- ===================================================== INSTALL -->
+    <section class="section" id="install" aria-labelledby="install-title">
+      <div class="wrap">
+        <div class="install-card">
+          <p class="eyebrow"><span class="spark">✓</span> Manifest V3 · 3 permissions</p>
+          <h2 id="install-title">Put the HUD on every tab.</h2>
+          <p>Install StyleSnap Pro from the Chrome Web Store. Your Lifetime Pro status syncs from this site automatically.</p>
+          <a class="btn btn-primary btn-lg" id="storeBtn" href="#install" data-store-link>Add StyleSnap Pro to Chrome, it's free</a>
+          <p class="fine" id="storeNote"></p>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <!-- Pricing Section (Silent Auto-Regional Pricing: ₹299 India / $19 Global) -->
-  <section id="pricing" class="max-w-5xl mx-auto px-4 py-20 border-t border-white/10">
-    <div class="text-center max-w-2xl mx-auto mb-14">
-      <span class="text-xs font-mono uppercase tracking-widest text-violet-400 font-bold">No Subscriptions Ever</span>
-      <h2 class="font-display text-3xl sm:text-4xl font-bold text-white mt-2">One Pass. Lifetime Studio Access.</h2>
-      <p class="text-slate-400 text-sm mt-2">Hover unlimited elements for free with 5 Clean CSS copies per day, or unlock Tailwind conversion, :root token export, and unlimited copying for life.</p>
-
-      <!-- Hidden Manual Currency Switcher (Auto-Detected Silently by Timezone) -->
-      <div class="hidden items-center gap-1 p-1 bg-[#110E20] border border-violet-900/60 rounded-xl mt-6">
-        <button id="toggleINR" class="px-4 py-1.5 rounded-lg text-xs font-bold bg-violet-600 text-white">India (₹ INR)</button>
-        <button id="toggleUSD" class="px-4 py-1.5 rounded-lg text-xs font-bold text-slate-400">Global ($ USD)</button>
-      </div>
-    </div>
-
-    <div class="grid md:grid-cols-2 gap-8 max-w-3xl mx-auto items-stretch">
-      <!-- Free Plan -->
-      <div class="p-8 rounded-3xl bg-[#0D0B18] border border-white/10 flex flex-col justify-between">
-        <div>
-          <span class="text-xs font-mono uppercase text-slate-400 tracking-wider">Free Starter</span>
-          <div class="mt-4 mb-2 flex items-baseline gap-2">
-            <span class="font-display text-4xl font-bold text-white">₹0</span>
-            <span class="text-slate-500 text-xs">/ Forever</span>
+    <!-- ===================================================== LEGAL -->
+    <section class="section" id="legal" aria-labelledby="legal-title">
+      <div class="wrap narrow">
+        <div class="legal">
+          <div class="legal-head">
+            <h2 id="legal-title">Terms, privacy &amp; refunds</h2>
+            <div class="legal-tabs" role="tablist" aria-label="Legal documents">
+              <button role="tab" class="hud-tab is-on" id="tab-terms" data-legal="terms" aria-selected="true" aria-controls="legal-terms">Terms of Use</button>
+              <button role="tab" class="hud-tab" id="tab-privacy" data-legal="privacy" aria-selected="false" aria-controls="legal-privacy">Privacy Policy</button>
+              <button role="tab" class="hud-tab" id="tab-refund" data-legal="refund" aria-selected="false" aria-controls="legal-refund">License &amp; Refunds</button>
+            </div>
           </div>
-          <p class="text-xs text-slate-400 mb-6">For quick style checks and casual inspection.</p>
-          <ul class="space-y-3 text-xs text-slate-300">
-            <li class="flex items-center gap-2.5"><span class="text-violet-400">✓</span> <strong>Unlimited</strong> live HUD hover inspections</li>
-            <li class="flex items-center gap-2.5"><span class="text-violet-400">✓</span> <strong>5 Clean CSS copies per day</strong> (persisted per user)</li>
-            <li class="flex items-center gap-2.5 text-slate-500"><span class="text-pink-400">🔒</span> 1-Click Tailwind &amp; :root Token Export (Pro Only)</li>
-            <li class="flex items-center gap-2.5"><span class="text-violet-400">✓</span> Computed CSS &amp; Hex color preview</li>
-            <li class="flex items-center gap-2.5"><span class="text-violet-400">✓</span> Web Studio + Chrome Extension access</li>
-            <li class="flex items-center gap-2.5"><span class="text-violet-400">✓</span> 100% local on-device execution</li>
-          </ul>
-        </div>
-        <a href="#studio-playground" class="mt-8 block w-full py-3.5 text-center rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold transition">
-          Use Free Studio Above
-        </a>
-      </div>
-
-      <!-- Lifetime Pro Plan -->
-      <div class="p-8 rounded-3xl bg-gradient-to-b from-[#1B1338] to-[#0D0A1C] border-2 border-violet-500 flex flex-col justify-between relative shadow-2xl shadow-violet-600/20">
-        <div class="absolute -top-3.5 right-6 bg-gradient-to-r from-violet-500 to-pink-500 text-white font-extrabold text-[10px] tracking-wide uppercase px-3 py-1 rounded-full shadow">
-          Web Studio + Chrome Extension
-        </div>
-        <div>
-          <span class="text-xs font-mono uppercase text-pink-300 tracking-wider">Lifetime Pro Studio</span>
-          <div class="mt-4 mb-2 flex items-baseline gap-2">
-            <span id="proPriceDisplay" class="font-display text-4xl font-bold text-white">₹299</span>
-            <span id="proCurrencySub" class="text-slate-400 text-xs font-semibold">/ One-Time Lifetime Pass</span>
+          <div class="legal-body">
+            <div role="tabpanel" id="legal-terms" aria-labelledby="tab-terms">
+              <h3>1. Scope of service</h3>
+              <p>By using the StyleSnap Pro Web Studio or installing the StyleSnap Pro Chrome extension, operated by <b>Arthnode Systems</b>, you agree to these terms. StyleSnap Pro is a local developer utility that reads computed styles (<code>window.getComputedStyle</code>) and converts them to CSS, Tailwind CSS classes and design tokens.</p>
+              <h3>2. Permitted use</h3>
+              <p>All inspection runs locally in your browser. You are responsible for respecting the intellectual property of websites you inspect. Don't use StyleSnap Pro to copy protected designs or content you have no right to use.</p>
+              <h3>3. License</h3>
+              <p>A Lifetime Pro pass is a personal, non-transferable license for one person. Sharing, reselling or publishing payment IDs or license keys is not allowed and may lead to the license being revoked.</p>
+            </div>
+            <div role="tabpanel" id="legal-privacy" aria-labelledby="tab-privacy" hidden>
+              <h3>1. Local, on-device processing</h3>
+              <p>StyleSnap Pro inspects pages, extracts colours and converts to Tailwind entirely on your device using Chrome's <code>activeTab</code>, <code>scripting</code> and <code>storage</code> APIs. <b>We never collect, transmit or store your browsing history or page content.</b></p>
+              <h3>2. What is stored on your computer</h3>
+              <p>Your daily free-copy counter, preferences and license status are stored in your browser (<code>localStorage</code> on this site, <code>chrome.storage</code> in the extension).</p>
+              <h3>3. Purchases and activation</h3>
+              <p>Payments are processed by Razorpay; we never see your card or UPI details. To activate Pro we use your checkout email and Razorpay payment ID only to confirm the purchase and to help you with support.</p>
+              <h3>4. Contact</h3>
+              <p>Questions? Email <a href="mailto:arthnodesystems@gmail.com">arthnodesystems@gmail.com</a>.</p>
+            </div>
+            <div role="tabpanel" id="legal-refund" aria-labelledby="tab-refund" hidden>
+              <h3>1. Free evaluation and Lifetime Pro</h3>
+              <p>StyleSnap Pro has a generous free tier (unlimited live HUD inspection and 5 clean CSS copies per day) so you can try it before buying. Lifetime Pro is a one-time payment with no renewals.</p>
+              <h3>2. Support and billing</h3>
+              <p>For technical support or billing help within 7 days of purchase, email <a href="mailto:arthnodesystems@gmail.com">arthnodesystems@gmail.com</a> with your Razorpay payment ID (<code>pay_…</code>).</p>
+            </div>
           </div>
-          <p class="text-xs text-violet-200/80 mb-6">Pay once. Unlocks unlimited inspections on your computer forever.</p>
-          <ul class="space-y-3 text-xs text-slate-200">
-            <li class="flex items-center gap-2.5"><span class="text-pink-400 font-bold">✦</span> <strong>Unlimited</strong> On-Page HUD inspections</li>
-            <li class="flex items-center gap-2.5"><span class="text-pink-400 font-bold">✦</span> <strong>1-Click Tailwind CSS</strong> utility class converter</li>
-            <li class="flex items-center gap-2.5"><span class="text-pink-400 font-bold">✦</span> Full page <code class="text-pink-300 font-mono">:root</code> CSS variable &amp; JSON export</li>
-            <li class="flex items-center gap-2.5"><span class="text-pink-400 font-bold">✦</span> Automatic Chrome Extension computer sync</li>
-            <li class="flex items-center gap-2.5"><span class="text-pink-400 font-bold">✦</span> Priority founder support</li>
-          </ul>
-        </div>
-        <div class="mt-8 space-y-2">
-          <a id="buyPassBtn" href="https://rzp.io/rzp/tablesnap-pro" target="_blank" class="block w-full py-3.5 text-center rounded-xl bg-gradient-to-r from-violet-600 to-pink-500 hover:from-violet-500 hover:to-pink-400 text-white text-xs font-extrabold shadow-lg shadow-pink-500/25 transition transform hover:-translate-y-0.5">
-            <span id="buyBtnLabel">Unlock Lifetime Pro Now (₹299)</span>
-          </a>
-          <button id="cardActivateBtn" class="block w-full py-2 text-center text-[11px] font-semibold text-violet-300 hover:text-white underline">
-            Already completed payment? Click here to activate on this computer
-          </button>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
+  </main>
 
-  <!-- 1-Click Official Chrome Web Store Section -->
-  <section id="install" class="max-w-4xl mx-auto px-4 py-16 border-t border-white/10">
-    <div class="p-8 sm:p-10 rounded-3xl bg-gradient-to-br from-[#15102C] via-[#0D0B1A] to-[#190D24] border border-violet-500/40 text-center glow-violet">
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-violet-500/15 border border-violet-500/30 text-violet-300 text-xs font-mono mb-4">
-        <span>✓ Official Chrome Web Store Extension • Manifest V3 Verified</span>
-      </div>
-      <h2 class="font-display text-2xl sm:text-3xl font-bold text-white">Add StyleSnap Pro to Google Chrome in 1 Click</h2>
-      <p class="text-slate-400 text-sm max-w-xl mx-auto mt-2">
-        Install directly from the Chrome Web Store to launch the floating CSS &amp; Tailwind HUD on any website tab. Automatically syncs with your Lifetime Pro status.
-      </p>
-      <div class="mt-7 flex justify-center">
-        <a id="chromeStoreBtn" href="https://chromewebstore.google.com/" target="_blank" class="px-8 py-4 rounded-xl bg-gradient-to-r from-violet-600 to-pink-500 hover:from-violet-500 hover:to-pink-400 text-white font-extrabold text-sm shadow-xl shadow-violet-600/30 transition transform hover:-translate-y-0.5">
-          🧩 Add StyleSnap Pro to Chrome — It's Free
-        </a>
-      </div>
-    </div>
-  </section>
-
-  <!-- Terms & Conditions, Privacy Policy & Refund Policy Frame (#legal) -->
-  <section id="legal" class="max-w-4xl mx-auto px-4 py-12 border-t border-white/10">
-    <div class="rounded-2xl bg-[#0A0814] border border-violet-950/90 overflow-hidden shadow-xl">
-      <div class="px-6 py-4 bg-[#110E22] border-b border-violet-950 flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-2.5">
-          <span class="w-2.5 h-2.5 rounded-full bg-pink-400"></span>
-          <h2 class="text-xs font-extrabold text-white tracking-wider uppercase">Terms of Use, Privacy &amp; License Policy</h2>
-        </div>
-        <div class="flex items-center gap-2 text-xs">
-          <button id="tabTermsBtn" class="px-3 py-1 rounded-lg bg-violet-500/20 text-violet-300 border border-violet-500/40 font-bold transition">Terms of Use</button>
-          <button id="tabPrivacyBtn" class="px-3 py-1 rounded-lg bg-white/5 text-slate-400 hover:text-white font-semibold transition">Privacy Policy</button>
-          <button id="tabRefundBtn" class="px-3 py-1 rounded-lg bg-white/5 text-slate-400 hover:text-white font-semibold transition">License &amp; Refunds</button>
-        </div>
-      </div>
-
-      <div class="p-6 max-h-60 overflow-y-auto text-xs text-slate-400 space-y-3 leading-relaxed">
-        <div id="legalTabTerms" class="space-y-2.5">
-          <p class="text-slate-200 font-semibold">1. Scope of Service</p>
-          <p>By using the StyleSnap Pro Web Studio or installing the StyleSnap Pro Chrome Extension (operated by <strong>Arthnode Systems</strong>), you agree to these Terms. StyleSnap Pro is a local developer utility that inspects computed DOM styles (`window.getComputedStyle`) and translates them into CSS and Tailwind CSS utility classes.</p>
-          <p class="text-slate-200 font-semibold">2. Permitted Usage</p>
-          <p>All inspection runs locally inside your browser memory. You are responsible for respecting intellectual property rights on third-party websites you inspect.</p>
-        </div>
-
-        <div id="legalTabPrivacy" class="space-y-2.5 hidden">
-          <p class="text-slate-200 font-semibold">1. 100% Local On-Device Privacy (Zero Data Collection)</p>
-          <p>StyleSnap Pro executes all style inspection, color extraction, and Tailwind conversion 100% locally on your device using Chrome's <code class="text-violet-300 font-mono">activeTab</code>, <code class="text-violet-300 font-mono">scripting</code>, and <code class="text-violet-300 font-mono">storage</code> APIs. <strong>We never collect, transmit, or store your browsing history or webpage content on any external server.</strong></p>
-        </div>
-
-        <div id="legalTabRefund" class="space-y-2.5 hidden">
-          <p class="text-slate-200 font-semibold">1. Free Evaluation &amp; Lifetime Pro Pass</p>
-          <p>StyleSnap Pro offers a generous free tier (unlimited live HUD hover inspection + 5 Clean CSS copies per day) so users can test functionality before purchasing. For technical support or billing assistance within 7 days of purchase, contact <a href="mailto:arthnodesystems@gmail.com" class="text-violet-400 underline">arthnodesystems@gmail.com</a> with your Razorpay Payment ID (<code class="text-violet-300 font-mono">pay_...</code>).</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Computer Activation Modal -->
-  <div id="activateModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-[#110E22] border border-violet-500/40 rounded-2xl max-w-md w-full p-6 shadow-2xl">
-      <div class="flex items-center justify-between pb-3 border-b border-white/10">
-        <h3 class="font-display text-lg font-bold text-white">Activate StyleSnap Pro on This Computer</h3>
-        <button id="closeActivateModalBtn" class="text-slate-400 hover:text-white text-lg font-bold">✕</button>
-      </div>
-      <p class="text-xs text-slate-400 mt-3 leading-relaxed">
-        Enter your <strong>Checkout Email</strong> and <strong>Razorpay Payment ID</strong> (<code class="text-pink-300 font-mono">pay_...</code> from your receipt). This permanently unlocks your computer (<code id="modalDeviceId" class="text-violet-300 font-mono"></code>) and syncs with your StyleSnap Pro Chrome Extension.
-      </p>
-      <div class="mt-4 space-y-3">
-        <div>
-          <label for="activateEmailInput" class="block text-xs font-semibold text-slate-300 mb-1">Checkout Email Address</label>
-          <input id="activateEmailInput" type="email" placeholder="you@studio.com" class="w-full px-3.5 py-2.5 rounded-xl bg-[#07060E] border border-violet-900 text-xs text-white focus:border-pink-500 focus:outline-none" />
-        </div>
-        <div>
-          <label for="activatePaymentIdInput" class="block text-xs font-semibold text-slate-300 mb-1">Razorpay Payment ID</label>
-          <input id="activatePaymentIdInput" type="text" placeholder="e.g. pay_P9xK2m8L9q1W2z" class="w-full px-3.5 py-2.5 rounded-xl bg-[#07060E] border border-violet-900 text-xs font-mono text-white focus:border-pink-500 focus:outline-none" />
-        </div>
-        <p id="activateErrorMsg" class="text-xs text-rose-400 font-semibold hidden"></p>
-        <button id="confirmActivateBtn" class="w-full py-3 rounded-xl bg-gradient-to-r from-violet-600 to-pink-500 hover:from-violet-500 hover:to-pink-400 text-white font-extrabold text-xs shadow-lg transition">
-          Verify &amp; Lock Lifetime Pro to This Computer
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Footer -->
-  <footer class="border-t border-white/10 bg-[#040308] py-10 text-xs text-slate-500">
-    <div class="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+  <footer class="footer">
+    <div class="wrap footer-inner">
       <div>
-        <p class="text-slate-300 font-semibold">StyleSnap Pro • Built by Arthnode Systems</p>
-        <p class="text-xs text-slate-400 font-medium mt-1">Made with love ❤️ in India.</p>
+        <a class="brand" href="#top"><img src="/assets/img/favicon.svg" alt="" width="28" height="28" /><span class="brand-name">StyleSnap<b>Pro</b></span></a>
+        <p class="foot-by">Built by Arthnode Systems</p>
+        <p class="foot-love">Made with love ❤️ in India.</p>
       </div>
-      <div class="flex flex-wrap items-center gap-5">
-        <a href="#studio-playground" class="hover:text-white transition">Live HUD Studio</a>
-        <a href="#pricing" class="hover:text-white transition">Pricing</a>
-        <a href="#install" class="hover:text-white transition">Chrome Extension</a>
-        <a href="#legal" id="footerTermsLink" class="hover:text-violet-400 transition">Terms &amp; Conditions</a>
-        <a href="#legal" id="footerPrivacyLink" class="hover:text-violet-400 transition">Privacy Policy</a>
-      </div>
+      <nav class="foot-links" aria-label="Footer">
+        <a href="#studio">Live HUD Studio</a>
+        <a href="#features">Features</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#faq">FAQ</a>
+        <a href="#legal" data-legal-link="terms">Terms of Use</a>
+        <a href="#legal" data-legal-link="privacy">Privacy Policy</a>
+        <a href="#legal" data-legal-link="refund">Refund Policy</a>
+        <a href="mailto:arthnodesystems@gmail.com">Support</a>
+      </nav>
     </div>
+    <p class="wrap foot-copy">© <span id="year">2026</span> Arthnode Systems. Chrome is a trademark of Google LLC.</p>
   </footer>
 
-  <script>
-    const INR_LINK = "https://rzp.io/rzp/tablesnap-pro";
-    const USD_LINK = "https://rzp.io/rzp/tablesnap-pro-usd";
-    const CHROME_WEBSTORE_URL = "https://chromewebstore.google.com/"; // Replace with live StyleSnap Chrome Web Store URL once approved
-    const DAILY_FREE_CSS_COPIES = 5;
+  <!-- ===================================================== DIALOGS -->
+  <dialog class="dialog" id="activateDialog" aria-labelledby="activateTitle">
+    <form method="dialog" class="dlg-close-form"><button class="dlg-x" aria-label="Close">✕</button></form>
+    <div class="dlg-body" id="activateForm">
+      <h2 id="activateTitle">Activate Lifetime Pro</h2>
+      <p class="dlg-lede" id="activateLede">Enter the email you paid with and your Razorpay payment ID (<code>pay_…</code> from your receipt).</p>
+      <form id="activateFormEl" novalidate>
+        <label class="field">
+          <span>Checkout email</span>
+          <input id="actEmail" type="email" autocomplete="email" inputmode="email" placeholder="you@studio.com" required />
+        </label>
+        <label class="field">
+          <span>Payment ID or founder key</span>
+          <input id="actReceipt" type="text" autocomplete="off" spellcheck="false" placeholder="pay_XXXXXXXXXXXXXX" required />
+        </label>
+        <p class="field-err" id="actErr" role="alert" hidden></p>
+        <button type="submit" class="btn btn-primary btn-block" id="actSubmit">Activate on this computer</button>
+        <p class="fine">Computer ID <code id="deviceId">—</code>. The StyleSnap Pro extension in this Chrome profile unlocks automatically.</p>
+      </form>
+    </div>
+    <div class="dlg-body" id="activateDone" hidden>
+      <div class="done-badge" aria-hidden="true">✦</div>
+      <h2>Lifetime Pro is active</h2>
+      <p class="dlg-lede" id="activeLede">Tailwind, token export, rulers and unlimited copies are unlocked on this computer.</p>
+      <p class="fine" id="extSyncNote">Install the extension in this Chrome profile and it unlocks on its own.</p>
+      <button type="button" class="link-btn danger" id="deactivateBtn">Remove license from this browser</button>
+    </div>
+  </dialog>
 
-    let isProComputer = false;
-    let computerDeviceId = "DEV-SS-LOCAL";
-    let currentCompIdx = 0;
+  <dialog class="dialog" id="upgradeDialog" aria-labelledby="upgradeTitle">
+    <form method="dialog" class="dlg-close-form"><button class="dlg-x" aria-label="Close">✕</button></form>
+    <div class="dlg-body">
+      <span class="lk big">PRO</span>
+      <h2 id="upgradeTitle">Unlock <span id="upgradeWhat">Tailwind</span></h2>
+      <p class="dlg-lede" id="upgradeLede">Lifetime Pro unlocks 1-click Tailwind, token export, Alt rulers, the asset grabber and unlimited CSS copies.</p>
+      <a class="btn btn-primary btn-block btn-lg" data-buy href="#pricing" target="_blank" rel="noopener">Get Lifetime Pro · <span data-price></span></a>
+      <button type="button" class="link-btn" data-open-activate>Already paid? Activate</button>
+    </div>
+  </dialog>
 
-    // --- CRYPTOGRAPHICALLY HARDENED LICENSE & PAYMENT ID VERIFICATION (v2.1.0) ---
-    function djb2Hash(str) {
-      let h = 5381;
-      for (let i = 0; i < str.length; i++) {
-        h = ((h << 5) + h) + str.charCodeAt(i);
-        h = h & 0xFFFFFFFF;
-      }
-      return Math.abs(h).toString(36).toUpperCase().padStart(4, "0").slice(0, 4);
-    }
-
-    function verifyFounderKey(key) {
-      const m = /^SSPRO-([A-Z0-9]{4})-([A-Z0-9]{4})-([A-Z0-9]{4})$/.exec(key);
-      if (!m) return false;
-      const expected = djb2Hash(m[1] + "-" + m[2] + "-STYLESNAP_INDIA_2026");
-      return m[3] === expected;
-    }
-
-    function verifyRazorpayPaymentId(payId) {
-      // Genuine Razorpay live payment IDs are strictly 'pay_' + 14 base62 characters (NanoID)
-      if (!/^pay_[A-Za-z0-9]{14}$/.test(payId)) return false;
-      const rand = payId.slice(4);
-      const hasUpper = /[A-Z]/.test(rand);
-      const hasLower = /[a-z]/.test(rand);
-      const hasDigit = /[0-9]/.test(rand);
-      if (!(hasUpper && hasLower && hasDigit)) return false;
-      const uniqueChars = new Set(rand.split("")).size;
-      if (uniqueChars < 7) return false;
-      if (/^(1234|abcd|0000|9999|test|fake|demo|pass|free|hack)/i.test(rand)) return false;
-      return true;
-    }
-
-    function computeLicenseSignature(email, paymentId, deviceId) {
-      return "SSPRO-" + djb2Hash(
-        (email || "").trim().toLowerCase() + "|" +
-        (paymentId || "").trim() + "|" +
-        (deviceId || "DEV") + "|STYLESNAP_LOCK_2026"
-      );
-    }
-
-    function isStoredLicenseValid(lic) {
-      if (!lic || lic.unlocked !== true) return false;
-      const pid = (lic.paymentId || "").trim();
-      const email = (lic.email || "").trim().toLowerCase();
-      const devId = lic.deviceId || "DEV";
-      const validId = verifyRazorpayPaymentId(pid) || verifyFounderKey(pid);
-      if (!validId) return false;
-      return lic.signature === computeLicenseSignature(email, pid, devId);
-    }
-
-    function createLicenseToken(email, paymentId) {
-      const cleanEmail = (email || "pro@stylesnap.app").trim().toLowerCase();
-      const cleanPid = (paymentId || "").trim();
-      return {
-        unlocked: true,
-        email: cleanEmail,
-        paymentId: cleanPid,
-        deviceId: computerDeviceId,
-        signature: computeLicenseSignature(cleanEmail, cleanPid, computerDeviceId),
-        activatedAt: new Date().toISOString()
-      };
-    }
-
-    function getTodayDateString() {
-      const d = new Date();
-      return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
-    }
-
-    function getDailyQuota() {
-      const today = getTodayDateString();
-      try {
-        const raw = localStorage.getItem("stylesnap_web_daily_quota");
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && parsed.date === today) {
-            return Math.max(0, parseInt(parsed.used || 0, 10));
-          }
-        }
-      } catch (e) {}
-      return 0;
-    }
-
-    function incrementDailyQuota() {
-      const today = getTodayDateString();
-      const nextUsed = getDailyQuota() + 1;
-      try {
-        localStorage.setItem("stylesnap_web_daily_quota", JSON.stringify({ date: today, used: nextUsed }));
-      } catch (e) {}
-      return nextUsed;
-    }
-
-    const componentPresets = [
-      {
-        tag: "<button.cta-gradient>",
-        dims: "240 × 48 px",
-        font: "Plus Jakarta Sans • 14px (700)",
-        textHex: "#FFFFFF",
-        bgHex: "#7C3AED",
-        css: "font-family: 'Plus Jakarta Sans', sans-serif;\nfont-size: 14px;\nfont-weight: 700;\ncolor: #FFFFFF;\nbackground: linear-gradient(90deg, #7C3AED, #EC4899);\npadding: 12px 20px;\nborder-radius: 12px;\nbox-shadow: 0 10px 15px -3px rgba(124, 58, 237, 0.3);",
-        tailwind: "w-full py-3 px-5 rounded-xl bg-gradient-to-r from-violet-600 to-pink-500 text-white font-bold text-sm shadow-lg"
-      },
-      {
-        tag: "<div.metric-bento>",
-        dims: "260 × 96 px",
-        font: "Space Grotesk • 24px (700)",
-        textHex: "#FFFFFF",
-        bgHex: "#16132B",
-        css: "font-family: 'Space Grotesk', sans-serif;\nfont-size: 24px;\nfont-weight: 700;\ncolor: #FFFFFF;\nbackground-color: rgba(255, 255, 255, 0.05);\nbackdrop-filter: blur(12px);\npadding: 16px;\nborder-radius: 12px;\nborder: 1px solid rgba(255, 255, 255, 0.15);",
-        tailwind: "p-4 rounded-xl bg-white/5 backdrop-blur-md border border-white/15 text-2xl font-display font-bold text-white"
-      },
-      {
-        tag: "<span.status-pill>",
-        dims: "228 × 36 px",
-        font: "Plus Jakarta Sans • 12px (700)",
-        textHex: "#67E8F9",
-        bgHex: "#083344",
-        css: "display: inline-flex;\nalign-items: center;\ngap: 8px;\nfont-size: 12px;\nfont-weight: 700;\ncolor: #67E8F9;\nbackground-color: rgba(6, 182, 212, 0.15);\npadding: 8px 16px;\nborder-radius: 9999px;\nborder: 1px solid rgba(34, 211, 238, 0.4);",
-        tailwind: "inline-flex items-center gap-2 px-4 py-2 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-300 text-xs font-bold"
-      },
-      {
-        tag: "<pre.code-block>",
-        dims: "260 × 76 px",
-        font: "JetBrains Mono • 12px (500)",
-        textHex: "#C4B5FD",
-        bgHex: "#07060C",
-        css: "font-family: 'JetBrains Mono', monospace;\nfont-size: 12px;\ncolor: #C4B5FD;\nbackground-color: #07060C;\npadding: 16px;\nborder-radius: 12px;\nborder: 1px solid rgba(139, 92, 246, 0.3);",
-        tailwind: "p-4 rounded-xl bg-[#07060C] border border-violet-500/30 font-mono text-xs text-violet-300"
-      },
-      {
-        tag: "<article.pro-tier>",
-        dims: "260 × 68 px",
-        font: "Plus Jakarta Sans • 12px (700)",
-        textHex: "#F9A8D4",
-        bgHex: "#16132B",
-        css: "display: flex;\nalign-items: center;\ngap: 12px;\nbackground-color: #16132B;\npadding: 14px;\nborder-radius: 12px;\nborder: 1px solid rgba(236, 72, 153, 0.3);",
-        tailwind: "p-3.5 rounded-xl bg-[#16132B] border border-fuchsia-500/30 flex items-center gap-3"
-      },
-      {
-        tag: "<div.cmd-search>",
-        dims: "260 × 52 px",
-        font: "Plus Jakarta Sans • 12px (400)",
-        textHex: "#94A3B8",
-        bgHex: "#090812",
-        css: "display: flex;\nalign-items: center;\njustify-content: space-between;\nbackground-color: #090812;\ncolor: #94A3B8;\npadding: 14px;\nborder-radius: 12px;\nborder: 1px solid rgba(51, 65, 85, 0.8);",
-        tailwind: "p-3.5 rounded-xl bg-[#090812] border border-slate-700/80 flex items-center justify-between text-xs text-slate-400"
-      }
-    ];
-
-    function formatTailwindDisplay(fullTw) {
-      if (isProComputer) return fullTw;
-      const parts = (fullTw || "").split(/\s+/);
-      if (parts.length <= 3) return fullTw;
-      return parts.slice(0, 3).join(" ") + " ••• [PRO LOCKED — UNLOCK FULL TAILWIND]";
-    }
-
-    function initDeviceIdentity() {
-      try {
-        let saved = localStorage.getItem("stylesnap_device_id");
-        if (!saved) {
-          const rand = Math.random().toString(16).substring(2, 6).toUpperCase();
-          saved = "DEV-SS-" + rand;
-          localStorage.setItem("stylesnap_device_id", saved);
-        }
-        computerDeviceId = saved;
-      } catch (e) {
-        computerDeviceId = "DEV-SS-01";
-      }
-      document.getElementById("deviceIdBadge").textContent = "Computer ID: " + computerDeviceId;
-      document.getElementById("modalDeviceId").textContent = computerDeviceId;
-    }
-
-    function checkProStatus() {
-      initDeviceIdentity();
-      try {
-        const params = new URLSearchParams(window.location.search);
-        const rzpId = (params.get("razorpay_payment_id") || params.get("payment_id") || "").trim();
-
-        if (verifyRazorpayPaymentId(rzpId)) {
-          const tok = createLicenseToken("verified@razorpay.com", rzpId);
-          localStorage.setItem("stylesnap_pro_license", JSON.stringify(tok));
-          window.history.replaceState({}, document.title, window.location.pathname);
-          showToast("🎉 Payment Confirmed! StyleSnap Pro is permanently unlocked on this computer.");
-        }
-
-        const stored = localStorage.getItem("stylesnap_pro_license");
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (isStoredLicenseValid(parsed)) {
-            isProComputer = true;
-            window.dispatchEvent(new CustomEvent("STYLESNAP_PRO_SYNC", { detail: parsed }));
-          } else {
-            localStorage.removeItem("stylesnap_pro_license");
-            isProComputer = false;
-          }
-        }
-      } catch (e) {}
-      updateProUI();
-    }
-
-    function updateProUI() {
-      const dot = document.getElementById("statusDot");
-      const label = document.getElementById("devicePlanLabel");
-      const usage = document.getElementById("usageCounterBadge");
-      const banner = document.getElementById("freeLimitBanner");
-      const openBtn = document.getElementById("openActivateModalBtn");
-      const twBtn = document.getElementById("btnCopyTailwind");
-      const tokBtn = document.getElementById("btnDownloadTokens");
-
-      const p = componentPresets[currentCompIdx] || componentPresets[0];
-      document.getElementById("hudTailwindCode").textContent = formatTailwindDisplay(p.tailwind);
-
-      if (isProComputer) {
-        dot.className = "w-2 h-2 rounded-full bg-cyan-400";
-        label.innerHTML = `Computer Status: <strong class="text-cyan-400">LIFETIME PRO UNLOCKED (Unlimited CSS, Tailwind &amp; Extension Synced)</strong>`;
-        usage.className = "font-mono text-xs px-3 py-1 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30";
-        usage.textContent = "✓ Pro Unlimited Active";
-        banner.classList.add("hidden");
-        openBtn.textContent = "✓ Computer Activated for Life";
-        openBtn.className = "text-cyan-400 font-bold";
-        if (twBtn) twBtn.textContent = "⚡ Copy Tailwind";
-        if (tokBtn) tokBtn.textContent = "⬇ Export Page :root CSS Tokens (.css)";
-      } else {
-        const used = getDailyQuota();
-        const remaining = Math.max(0, DAILY_FREE_CSS_COPIES - used);
-        usage.textContent = `Free Daily Quota: ${remaining} / ${DAILY_FREE_CSS_COPIES} Clean CSS Copies Left`;
-        if (twBtn) twBtn.textContent = "🔒 Copy Tailwind (Pro)";
-        if (tokBtn) tokBtn.textContent = "🔒 Export Page :root CSS Tokens (Pro)";
-        if (remaining <= 0) {
-          banner.classList.remove("hidden");
-        }
-      }
-    }
-
-    // Hover and click inspection is 100% UNLIMITED in Free Tier to build daily developer habit!
-    function selectComponent(idx) {
-      currentCompIdx = idx;
-      const cards = document.querySelectorAll(".inspect-target");
-      cards.forEach((c, i) => {
-        if (i === idx) c.classList.add("active-laser");
-        else c.classList.remove("active-laser");
-      });
-
-      const p = componentPresets[idx] || componentPresets[0];
-      document.getElementById("laserCoordsBadge").textContent = `${p.tag} • ${p.dims}`;
-      document.getElementById("hudBoxSize").textContent = p.dims;
-      document.getElementById("hudTagVal").textContent = p.tag;
-      document.getElementById("hudFontVal").textContent = p.font;
-      document.getElementById("hudTextHex").textContent = p.textHex;
-      document.getElementById("hudBgHex").textContent = p.bgHex;
-      document.getElementById("hudTextSwatch").style.background = p.textHex;
-      document.getElementById("hudBgSwatch").style.background = p.bgHex;
-      document.getElementById("hudCssCode").textContent = p.css;
-      document.getElementById("hudTailwindCode").textContent = formatTailwindDisplay(p.tailwind);
-    }
-
-    document.querySelectorAll(".inspect-target").forEach((el) => {
-      el.addEventListener("click", () => {
-        const idx = parseInt(el.getAttribute("data-comp") || "0", 10);
-        selectComponent(idx);
-      });
-    });
-
-    document.getElementById("simulateLimitBtn").addEventListener("click", () => {
-      const today = getTodayDateString();
-      try {
-        localStorage.setItem("stylesnap_web_daily_quota", JSON.stringify({ date: today, used: DAILY_FREE_CSS_COPIES }));
-      } catch (e) {}
-      updateProUI();
-      document.getElementById("freeLimitBanner").classList.remove("hidden");
-      showToast("⚡ Simulated 5/5 Daily Clean CSS Copies used! Notice how Copy CSS & Pro features trigger the upgrade banner.");
-    });
-
-    document.getElementById("convertCustomBtn").addEventListener("click", () => {
-      const raw = (document.getElementById("customCssInput").value || "").trim();
-      if (!raw) {
-        showToast("⚠️ Paste a CSS rule or style string first!");
-        return;
-      }
-      const tw = [];
-      if (raw.includes("flex")) tw.push("flex");
-      if (raw.includes("grid")) tw.push("grid");
-      if (raw.includes("center")) tw.push("items-center justify-center");
-      if (raw.includes("bold") || raw.includes("700")) tw.push("font-bold");
-      const padM = raw.match(/padding:\s*([^;]+)/i);
-      if (padM) tw.push(`p-[${padM[1].trim().replace(/\s+/g, "_")}]`);
-      const radM = raw.match(/border-radius:\s*([^;]+)/i);
-      if (radM) tw.push(`rounded-[${radM[1].trim()}]`);
-      const bgM = raw.match(/background(?:-color)?:\s*([^;]+)/i);
-      if (bgM) tw.push(`bg-[${bgM[1].trim()}]`);
-
-      const fullTw = tw.length ? tw.join(" ") : "font-sans p-4 rounded-xl bg-violet-600 text-white";
-      document.getElementById("hudTagVal").textContent = "<custom.rule>";
-      document.getElementById("hudCssCode").textContent = raw.replace(/;\s*/g, ";\n");
-      document.getElementById("hudTailwindCode").textContent = formatTailwindDisplay(fullTw);
-      showToast(isProComputer ? "✦ Converted your custom CSS into Tailwind utility classes!" : "✦ Previewing first 3 Tailwind classes — Unlock Pro for full Tailwind output!");
-    });
-
-    function showToast(msg) {
-      const t = document.getElementById("studioToast");
-      t.textContent = msg;
-      t.classList.remove("hidden");
-      setTimeout(() => t.classList.add("hidden"), 3400);
-    }
-
-    // 5 Free Daily Copies for Clean CSS
-    document.getElementById("btnCopyCss").addEventListener("click", () => {
-      if (!isProComputer) {
-        const used = getDailyQuota();
-        if (used >= DAILY_FREE_CSS_COPIES) {
-          document.getElementById("freeLimitBanner").classList.remove("hidden");
-          showToast("🔒 Daily Free Limit (5/5 CSS Copies) reached! Unlock Lifetime Pro below.");
-          return;
-        }
-        const nextUsed = incrementDailyQuota();
-        updateProUI();
-        const code = document.getElementById("hudCssCode").textContent;
-        if (navigator.clipboard) navigator.clipboard.writeText(code);
-        showToast(`📋 Clean CSS copied! (${Math.max(0, DAILY_FREE_CSS_COPIES - nextUsed)} free copies left today)`);
-        return;
-      }
-      const code = document.getElementById("hudCssCode").textContent;
-      if (navigator.clipboard) navigator.clipboard.writeText(code);
-      showToast("📋 Clean CSS copied to clipboard! (Pro Unlimited)");
-    });
-
-    // 100% Pro Feature-Gated: 1-Click Tailwind Copy
-    document.getElementById("btnCopyTailwind").addEventListener("click", () => {
-      if (!isProComputer) {
-        document.getElementById("freeLimitBanner").classList.remove("hidden");
-        showToast("🔒 1-Click Tailwind CSS Copy is a Lifetime Pro feature! Unlock once below.");
-        return;
-      }
-      const p = componentPresets[currentCompIdx] || componentPresets[0];
-      if (navigator.clipboard) navigator.clipboard.writeText(p.tailwind);
-      showToast("⚡ Full Tailwind CSS utility classes copied to clipboard!");
-    });
-
-    // 100% Pro Feature-Gated: :root CSS Token Stylesheet Export
-    document.getElementById("btnDownloadTokens").addEventListener("click", () => {
-      if (!isProComputer) {
-        document.getElementById("freeLimitBanner").classList.remove("hidden");
-        showToast("🔒 Full Page :root CSS Variable Export is a Lifetime Pro feature!");
-        return;
-      }
-      const cssVars = `:root {\n  --studio-bg: #06050B;\n  --studio-surface: #120F24;\n  --brand-violet: #7C3AED;\n  --brand-pink: #EC4899;\n  --brand-cyan: #06B6D4;\n  --font-display: 'Space Grotesk', sans-serif;\n  --font-sans: 'Plus Jakarta Sans', sans-serif;\n}\n`;
-      const blob = new Blob([cssVars], { type: "text/css;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "stylesnap_design_tokens.css";
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      showToast("⬇ Downloaded 'stylesnap_design_tokens.css'!");
-    });
-
-    document.getElementById("btnCopyJsonTokens").addEventListener("click", () => {
-      if (!isProComputer) {
-        document.getElementById("freeLimitBanner").classList.remove("hidden");
-        showToast("🔒 Design System JSON Export is a Lifetime Pro feature!");
-        return;
-      }
-      const json = JSON.stringify({
-        colors: { violet: "#7C3AED", pink: "#EC4899", cyan: "#06B6D4", obsidian: "#06050B" },
-        fonts: { display: "Space Grotesk", sans: "Plus Jakarta Sans", mono: "JetBrains Mono" }
-      }, null, 2);
-      if (navigator.clipboard) navigator.clipboard.writeText(json);
-      showToast("{ } Copied Design System JSON tokens!");
-    });
-
-    // Silent Regional Pricing
-    function setPricing(currency) {
-      const proPrice = document.getElementById("proPriceDisplay");
-      const proSub = document.getElementById("proCurrencySub");
-      const buyBtn = document.getElementById("buyPassBtn");
-      const buyBtnLabel = document.getElementById("buyBtnLabel");
-      const heroBuy = document.getElementById("heroBuyBtn");
-      const heroText = document.getElementById("heroBuyText");
-      const bannerBuy = document.getElementById("bannerBuyLink");
-
-      if (currency === "USD") {
-        proPrice.textContent = "$19";
-        proSub.textContent = "/ USD Lifetime Pass";
-        buyBtn.href = USD_LINK;
-        buyBtnLabel.textContent = "Unlock Lifetime Pro Now ($19 USD)";
-        if (heroBuy) heroBuy.href = USD_LINK;
-        if (heroText) heroText.textContent = "Get Lifetime Pro Pass ($19 USD)";
-        if (bannerBuy) bannerBuy.href = USD_LINK;
-      } else {
-        proPrice.textContent = "₹299";
-        proSub.textContent = "/ One-Time Lifetime Pass";
-        buyBtn.href = INR_LINK;
-        buyBtnLabel.textContent = "Unlock Lifetime Pro Now (₹299)";
-        if (heroBuy) heroBuy.href = INR_LINK;
-        if (heroText) heroText.textContent = "Get Lifetime Pro Pass (₹299)";
-        if (bannerBuy) bannerBuy.href = INR_LINK;
-      }
-    }
-
-    document.getElementById("toggleINR").addEventListener("click", () => setPricing("INR"));
-    document.getElementById("toggleUSD").addEventListener("click", () => setPricing("USD"));
-
-    // Legal Tabs
-    function switchLegalTab(tab) {
-      const tTerms = document.getElementById("legalTabTerms");
-      const tPriv = document.getElementById("legalTabPrivacy");
-      const tRef = document.getElementById("legalTabRefund");
-      const bTerms = document.getElementById("tabTermsBtn");
-      const bPriv = document.getElementById("tabPrivacyBtn");
-      const bRef = document.getElementById("tabRefundBtn");
-
-      tTerms.classList.add("hidden");
-      tPriv.classList.add("hidden");
-      tRef.classList.add("hidden");
-
-      const act = "px-3 py-1 rounded-lg bg-violet-500/20 text-violet-300 border border-violet-500/40 font-bold transition";
-      const inact = "px-3 py-1 rounded-lg bg-white/5 text-slate-400 hover:text-white font-semibold transition";
-      bTerms.className = inact;
-      bPriv.className = inact;
-      bRef.className = inact;
-
-      if (tab === "privacy") {
-        tPriv.classList.remove("hidden");
-        bPriv.className = act;
-      } else if (tab === "refund") {
-        tRef.classList.remove("hidden");
-        bRef.className = act;
-      } else {
-        tTerms.classList.remove("hidden");
-        bTerms.className = act;
-      }
-    }
-
-    document.getElementById("tabTermsBtn").addEventListener("click", () => switchLegalTab("terms"));
-    document.getElementById("tabPrivacyBtn").addEventListener("click", () => switchLegalTab("privacy"));
-    document.getElementById("tabRefundBtn").addEventListener("click", () => switchLegalTab("refund"));
-    document.getElementById("footerTermsLink").addEventListener("click", () => switchLegalTab("terms"));
-    document.getElementById("footerPrivacyLink").addEventListener("click", () => switchLegalTab("privacy"));
-
-    // Activation Modal
-    function openModal() { document.getElementById("activateModal").classList.remove("hidden"); }
-    function closeModal() { document.getElementById("activateModal").classList.add("hidden"); }
-
-    document.getElementById("openActivateModalBtn").addEventListener("click", openModal);
-    document.getElementById("bannerActivateBtn").addEventListener("click", openModal);
-    document.getElementById("cardActivateBtn").addEventListener("click", openModal);
-    document.getElementById("closeActivateModalBtn").addEventListener("click", closeModal);
-
-    document.getElementById("confirmActivateBtn").addEventListener("click", () => {
-      const email = document.getElementById("activateEmailInput").value.trim().toLowerCase();
-      const payId = document.getElementById("activatePaymentIdInput").value.trim();
-      const errEl = document.getElementById("activateErrorMsg");
-
-      const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-      const validPay = verifyRazorpayPaymentId(payId) || verifyFounderKey(payId);
-
-      if (!validEmail || !validPay) {
-        errEl.textContent = "Invalid Receipt ID. Enter your checkout Email and genuine 18-char Razorpay Payment ID (e.g. pay_P9xK2m8L9q1W2z) from your payment receipt.";
-        errEl.classList.remove("hidden");
-        return;
-      }
-
-      errEl.classList.add("hidden");
-      const tok = createLicenseToken(email, payId);
-      try {
-        localStorage.setItem("stylesnap_pro_license", JSON.stringify(tok));
-        window.dispatchEvent(new CustomEvent("STYLESNAP_PRO_SYNC", { detail: tok }));
-      } catch (e) {}
-
-      isProComputer = true;
-      closeModal();
-      updateProUI();
-      showToast("🎉 StyleSnap Pro Unlocked for Life on This Computer & Synced with Extension!");
-    });
-
-    try {
-      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
-      if (tz && !tz.includes("Calcutta") && !tz.includes("Kolkata") && !tz.includes("Asia/Colombo")) {
-        setPricing("USD");
-      } else {
-        setPricing("INR");
-      }
-    } catch (e) {
-      setPricing("INR");
-    }
-
-    const storeBtn = document.getElementById("chromeStoreBtn");
-    if (storeBtn) storeBtn.href = CHROME_WEBSTORE_URL;
-    checkProStatus();
-  </script>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <noscript><p class="noscript">The Live HUD Studio needs JavaScript. Everything else on this page works without it.</p></noscript>
 </body>
 </html>

@@ -1,0 +1,318 @@
+// Website end-to-end checks in Chromium. Run from repo root: node tests/website/site.e2e.mjs
+// Serves the site exactly as Vercel would (vercel.json headers incl. CSP, .vercelignore'd paths 404).
+import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import assert from "node:assert/strict";
+import { serve } from "./serve.mjs";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require("playwright");
+const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
+const server = await serve(0);
+const BASE = "http://localhost:" + server.address().port;
+const browser = await chromium.launch();
+const VALID_PAY = "pay_Nq8Zt2LmXv4RcW";
+let passed = 0;
+const failures = [];
+
+async function test(name, fn) {
+  try {
+    await fn();
+    passed++;
+    console.log("  ✓ " + name);
+  } catch (e) {
+    failures.push(name);
+    console.log("  ✗ " + name + "\n    " + (e && e.message ? e.message.split("\n").slice(0, 4).join("\n    ") : e));
+  }
+}
+
+async function open(opts = {}, path = "/") {
+  const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1440, height: 900 }, timezoneId: opts.tz || "America/New_York", hasTouch: !!opts.touch, isMobile: !!opts.touch });
+  await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: BASE });
+  const page = await ctx.newPage();
+  page.errors = [];
+  page.on("console", (m) => (m.type() === "error" || m.type() === "warning") && page.errors.push(m.text()));
+  page.on("pageerror", (e) => page.errors.push(e.message));
+  if (opts.init) await page.addInitScript(opts.init);
+  await page.goto(BASE + path);
+  await page.waitForFunction(() => document.body.dataset.ready === "1" || document.querySelector("#hudTag").textContent.includes("<"));
+  return { ctx, page };
+}
+const hover = (page, sel, position) => page.hover(sel, position ? { position } : undefined);
+const settle = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+const pro = (page) => page.evaluate(() => document.body.classList.contains("is-pro"));
+
+console.log("Website e2e");
+
+await test("loads with no console errors or CSP violations", async () => {
+  const { ctx, page } = await open();
+  await page.waitForTimeout(400);
+  assert.deepEqual(page.errors, []);
+  await ctx.close();
+});
+
+await test("engine copies match extension sources", async () => {
+  for (const [a, b] of [["assets/js/engine/color.js", "extension/lib/color.js"], ["assets/js/engine/cssgen.js", "extension/lib/cssgen.js"], ["assets/js/engine/tailwind.js", "extension/lib/tailwind.js"], ["assets/js/engine/scanner.js", "extension/scanner.js"]]) {
+    assert.equal(readFileSync(join(root, a), "utf8"), readFileSync(join(root, b), "utf8"), a + " drifted: run tools/sync-website-engine.sh");
+  }
+});
+
+await test("SEO: meta description, OpenGraph, Twitter card, canonical, JSON-LD", async () => {
+  const { ctx, page } = await open();
+  const seo = await page.evaluate(() => ({
+    desc: document.querySelector('meta[name="description"]').content,
+    og: document.querySelector('meta[property="og:image"]').content,
+    tw: document.querySelector('meta[name="twitter:card"]').content,
+    canon: document.querySelector('link[rel="canonical"]').href,
+    ld: JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent)
+  }));
+  assert.ok(seo.desc.length > 70 && seo.desc.length < 300);
+  assert.equal(seo.tw, "summary_large_image");
+  assert.equal(seo.canon, "https://stylesnappro.vercel.app/");
+  assert.ok(seo.og.startsWith("https://stylesnappro.vercel.app/"));
+  const types = seo.ld["@graph"].map((n) => n["@type"]);
+  assert.ok(types.includes("SoftwareApplication") && types.includes("FAQPage"));
+  const faqCount = await page.locator(".faq details").count();
+  assert.equal(seo.ld["@graph"].find((n) => n["@type"] === "FAQPage").mainEntity.length, faqCount, "FAQ JSON-LD matches visible FAQ");
+  await ctx.close();
+});
+
+await test("silent regional pricing: India sees only ₹299", async () => {
+  const { ctx, page } = await open({ tz: "Asia/Kolkata" });
+  const text = await page.evaluate(() => document.body.innerText);
+  assert.ok(text.includes("₹299"));
+  assert.ok(!text.includes("$19"), "no USD price visible");
+  assert.equal(await page.getAttribute(".plan-pro [data-buy]", "href"), "https://rzp.io/rzp/stylesnap-pro");
+  await ctx.close();
+});
+
+await test("silent regional pricing: rest of world sees only $19", async () => {
+  const { ctx, page } = await open({ tz: "Europe/Berlin" });
+  const text = await page.evaluate(() => document.body.innerText);
+  assert.ok(text.includes("$19"));
+  assert.ok(!text.includes("₹"), "no INR visible");
+  assert.equal(await page.getAttribute(".plan-pro [data-buy]", "href"), "https://rzp.io/rzp/stylesnap-pro-usd");
+  assert.ok(await page.locator("#currencySwitch").isHidden());
+  await ctx.close();
+});
+
+await test("footer keeps attribution", async () => {
+  const { ctx, page } = await open();
+  const t = await page.textContent("footer");
+  assert.ok(t.includes("Made with love ❤️ in India.") && t.includes("Built by Arthnode Systems"));
+  await ctx.close();
+});
+
+await test("hover inspects real computed styles, tooltip + box model overlay", async () => {
+  const { ctx, page } = await open();
+  await page.locator("#studio").scrollIntoViewIfNeeded();
+  await hover(page, ".nb-stat-value >> nth=0");
+  await page.waitForTimeout(80);
+  assert.match(await page.textContent("#hudTag"), /<strong\.nb-stat-value>/);
+  assert.ok(await page.locator("#tip").isVisible());
+  assert.ok(await page.evaluate(() => document.querySelector("#overlay").classList.contains("on")));
+  assert.match(await page.textContent("#hudCode"), /font-size: 24px/);
+  await ctx.close();
+});
+
+await test("click locks, Alt + hover draws distance rulers, Esc unlocks", async () => {
+  const { ctx, page } = await open();
+  await page.locator("#studio").scrollIntoViewIfNeeded();
+  await page.click(".nb-stat >> nth=0", { position: { x: 4, y: 4 } });
+  await settle(page);
+  assert.match(await page.textContent("#hudTag"), /<div\.nb-stat>/);
+  assert.equal(await page.textContent("#hudState"), "LOCKED ★");
+  await page.keyboard.down("Alt");
+  await hover(page, ".nb-stat >> nth=1", { x: 4, y: 4 });
+  await settle(page);
+  const labels = await page.$$eval("#rulers text", (ts) => ts.map((t) => t.textContent));
+  await page.keyboard.up("Alt");
+  assert.ok(labels.includes("12"), "12px gap between stat cards, got " + labels.join(","));
+  await page.keyboard.press("Escape");
+  await settle(page);
+  assert.equal(await page.textContent("#hudState"), "HOVER");
+  await ctx.close();
+});
+
+await test("keyboard: Space locks, arrows walk the DOM inside the sample only", async () => {
+  const { ctx, page } = await open();
+  await page.locator("#studio").scrollIntoViewIfNeeded();
+  await hover(page, ".nb-stat-label >> nth=0");
+  await page.keyboard.press(" ");
+  await settle(page);
+  assert.match(await page.textContent("#hudTag"), /nb-stat-label/);
+  assert.equal(await page.textContent("#hudState"), "LOCKED ★");
+  await page.keyboard.press("ArrowUp");
+  await settle(page);
+  assert.match(await page.textContent("#hudTag"), /div\.nb-stat>/);
+  await page.keyboard.press("ArrowRight");
+  await settle(page);
+  assert.match(await page.textContent("#fText"), /#FFFFFF|#E7E5F4/);
+  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowUp");
+  await settle(page);
+  assert.match(await page.textContent("#hudTag"), /div\.canvas\.nb>/);
+  await ctx.close();
+});
+
+await test("free: Tailwind shows 3-class preview and copy opens upgrade", async () => {
+  const { ctx, page } = await open();
+  await page.locator("#studio").scrollIntoViewIfNeeded();
+  await page.click(".nb-btn");
+  await page.click('.hud-tab[data-tab="tw"]');
+  await settle(page);
+  assert.equal(await page.locator("#hudCode .tw-cls").count(), 3);
+  assert.match(await page.textContent("#hudCode .tw-lock"), /\+\d+ more/);
+  await page.click("#copyTwBtn");
+  assert.ok(await page.locator("#upgradeDialog").isVisible());
+  await ctx.close();
+});
+
+await test("free: 5 clean CSS copies per day, then upgrade", async () => {
+  const { ctx, page } = await open();
+  await page.locator("#studio").scrollIntoViewIfNeeded();
+  await page.click(".nb-btn");
+  for (let i = 0; i < 5; i++) await page.click("#copyCssBtn");
+  const clip = await page.evaluate(() => navigator.clipboard.readText());
+  assert.match(clip, /^\.nb-btn \{[\s\S]*padding: 12px 24px;/);
+  assert.equal(await page.textContent("#quotaLeft").catch(() => null) ?? (await page.textContent("#quotaPill b")), "0");
+  await page.click("#copyCssBtn");
+  assert.ok(await page.locator("#upgradeDialog").isVisible());
+  const q = await page.evaluate(() => JSON.parse(localStorage.getItem("stylesnap_web_daily_quota")));
+  assert.equal(q.used, 5);
+  await ctx.close();
+});
+
+await test("converter maps CSS to standard Tailwind utilities (free preview gated)", async () => {
+  const { ctx, page } = await open();
+  await page.fill("#convInput", ".x { display: flex; gap: 16px; padding: 16px; border-radius: 12px; }");
+  await page.waitForTimeout(250);
+  assert.equal(await page.locator("#convOut .tw-cls").count(), 3);
+  assert.match(await page.textContent("#convStats"), /4 classes · 4 standard · 0 arbitrary/);
+  await page.click("#convCopy");
+  assert.ok(await page.locator("#upgradeDialog").isVisible());
+  await ctx.close();
+});
+
+await test("token scanner runs on the sample; export is Pro-gated", async () => {
+  const { ctx, page } = await open();
+  await page.click("#scanBtn");
+  assert.ok((await page.locator("#palette .pal").count()) >= 5);
+  assert.ok(await page.locator("#tokenVeil").isVisible());
+  await page.click("#tokDownload");
+  assert.ok(await page.locator("#upgradeDialog").isVisible());
+  await ctx.close();
+});
+
+await test("Razorpay return URL never unlocks; it prefills activation and cleans the URL", async () => {
+  const { ctx, page } = await open({}, `/?razorpay_payment_id=${VALID_PAY}&razorpay_payment_link_status=paid`);
+  await page.waitForTimeout(200);
+  assert.equal(await pro(page), false);
+  assert.ok(await page.locator("#activateDialog").isVisible());
+  assert.equal(await page.inputValue("#actReceipt"), VALID_PAY);
+  assert.ok(!page.url().includes("razorpay"), "query stripped: " + page.url());
+  assert.equal(await page.evaluate(() => localStorage.getItem("stylesnap_pro_license")), null);
+  await ctx.close();
+});
+
+await test("#activate opens the activation dialog (extension's ACTIVATE_HELP_URL)", async () => {
+  const { ctx, page } = await open({}, "/#activate");
+  await page.waitForTimeout(150);
+  assert.ok(await page.locator("#activateDialog").isVisible());
+  await ctx.close();
+});
+
+await test("activation rejects fake IDs and bad emails", async () => {
+  const { ctx, page } = await open({}, "/#activate");
+  for (const [email, id] of [["a@b.co", "pay_test12345678ab"], ["a@b.co", "pay_aaaaaaaaaaaaaa"], ["nope", VALID_PAY], ["a@b.co", "TSPRO-IND1-2026-1AFB"], ["a@b.co", "SSPRO-AAAA-BBBB-0000"]]) {
+    await page.fill("#actEmail", email);
+    await page.fill("#actReceipt", id);
+    await page.click("#actSubmit");
+    assert.ok(await page.locator("#actErr").isVisible(), "rejected " + id);
+    assert.equal(await pro(page), false);
+  }
+  await ctx.close();
+});
+
+await test("activation with a valid receipt unlocks Pro, syncs shape for the extension, survives reload", async () => {
+  const { ctx, page } = await open({}, "/#activate");
+  await page.fill("#actEmail", "Buyer@Example.com");
+  await page.fill("#actReceipt", VALID_PAY);
+  await page.click("#actSubmit");
+  assert.ok(await pro(page));
+  const lic = await page.evaluate(() => JSON.parse(localStorage.getItem("stylesnap_pro_license")));
+  assert.equal(lic.unlocked, true);
+  assert.equal(lic.email, "buyer@example.com");
+  assert.equal(lic.paymentId, VALID_PAY);
+  assert.ok("serverToken" in lic);
+  await page.goto(BASE + "/");
+  await page.waitForTimeout(200);
+  assert.ok(await pro(page));
+  await page.click(".nb-btn");
+  await page.click("#copyTwBtn");
+  const clip = await page.evaluate(() => navigator.clipboard.readText());
+  assert.match(clip, /bg-violet-600/);
+  assert.ok(clip.split(" ").length > 3);
+  // tampering is detected
+  await page.evaluate(() => {
+    const l = JSON.parse(localStorage.getItem("stylesnap_pro_license"));
+    l.paymentId = "pay_Zq8Zt2LmXv4RcW";
+    localStorage.setItem("stylesnap_pro_license", JSON.stringify(l));
+  });
+  await page.reload();
+  await page.waitForTimeout(200);
+  assert.equal(await pro(page), false);
+  await ctx.close();
+});
+
+await test("hand-written license objects are rejected", async () => {
+  const { ctx, page } = await open({
+    init: `localStorage.setItem("stylesnap_pro_license", JSON.stringify({ unlocked: true, email: "x@y.com", paymentId: "${VALID_PAY}" }))`
+  });
+  await page.waitForTimeout(200);
+  assert.equal(await pro(page), false);
+  await ctx.close();
+});
+
+await test("valid v2 website license is migrated", async () => {
+  const init = `(() => {
+    function d(s){let h=5381;for(let i=0;i<s.length;i++){h=((h<<5)+h)+s.charCodeAt(i);h=h&0xffffffff;}return Math.abs(h).toString(36).toUpperCase().padStart(4,"0").slice(0,4);}
+    if (localStorage.getItem("migr")) return; localStorage.setItem("migr","1");
+    localStorage.setItem("stylesnap_device_id", "DEV-SS-AB12");
+    localStorage.setItem("stylesnap_pro_license", JSON.stringify({ unlocked: true, email: "old@user.com", paymentId: "${VALID_PAY}", deviceId: "DEV-SS-AB12", signature: "SSPRO-" + d("old@user.com|${VALID_PAY}|DEV-SS-AB12|STYLESNAP_LOCK_2026") }));
+  })()`;
+  const { ctx, page } = await open({ init });
+  await page.waitForTimeout(200);
+  assert.ok(await pro(page));
+  const lic = await page.evaluate(() => JSON.parse(localStorage.getItem("stylesnap_pro_license")));
+  assert.equal(lic.v, 3);
+  await ctx.close();
+});
+
+await test("mobile 390px: no horizontal scroll, tap locks an element", async () => {
+  const { ctx, page } = await open({ viewport: { width: 390, height: 844 }, touch: true });
+  const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  assert.ok(over <= 0, "horizontal overflow " + over + "px");
+  await page.locator(".nb-btn").scrollIntoViewIfNeeded();
+  await page.tap(".nb-btn");
+  await settle(page);
+  assert.equal(await page.textContent("#hudState"), "LOCKED ★");
+  await ctx.close();
+});
+
+await test("Vercel only serves the website (extension, docs, tests 404)", async () => {
+  for (const p of ["/extension/manifest.json", "/docs/AUDIT.md", "/tests/website/serve.mjs", "/tools/sync-website-engine.sh", "/README.md"]) {
+    const r = await fetch(BASE + p);
+    assert.equal(r.status, 404, p);
+  }
+  for (const p of ["/", "/robots.txt", "/sitemap.xml", "/assets/img/og.png", "/assets/js/engine/tailwind.js"]) {
+    const r = await fetch(BASE + p);
+    assert.equal(r.status, 200, p);
+  }
+});
+
+await browser.close();
+server.close();
+console.log(`\n${passed} passed, ${failures.length} failed`);
+if (failures.length) process.exit(1);
