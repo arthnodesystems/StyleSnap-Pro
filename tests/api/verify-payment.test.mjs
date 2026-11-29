@@ -97,7 +97,7 @@ await t("create-order: price is fixed on the server (INR 29900, USD 1900), tagge
     assert.match(r.body.orderId, /^order_/);
     assert.equal(ORDERS[r.body.orderId].notes.product, "stylesnap-pro");
     assert.equal(r.body.name, "Arthnode Systems");
-    assert.equal(r.body.description, "StyleSnap Pro Lifetime Pass");
+    assert.equal(r.body.description, "Lifetime Studio Pass");
   }
   for (const bad of ["EUR", "", "inr; drop"]) assert.equal((await invoke(createOrder, { currency: bad })).body.error, "bad_currency");
   assert.equal((await invoke(createOrder, null, { method: "GET" })).status, 405);

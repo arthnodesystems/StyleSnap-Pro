@@ -359,13 +359,16 @@ await test("Buy opens in-page Razorpay Checkout with a server price-locked order
     const { ctx, page } = await open({ tz });
     await page.click(".plan-pro [data-buy]");
     await page.waitForFunction(() => window.__rzpOpened === 1);
-    const o = await page.evaluate(() => { const x = window.__rzp.opts; return { key: x.key, order_id: x.order_id, amount: x.amount, currency: x.currency, name: x.name, description: x.description }; });
+    const o = await page.evaluate(() => { const x = window.__rzp.opts; return { key: x.key, order_id: x.order_id, amount: x.amount, currency: x.currency, name: x.name, description: x.description, image: x.image, theme: x.theme }; });
     assert.equal(o.currency, cur);
     assert.equal(o.amount, amt);
     assert.equal(ORDERS[o.order_id].amount, amt);
     assert.equal(ORDERS[o.order_id].notes.product, "stylesnap-pro");
     assert.equal(o.name, "Arthnode Systems");
-    assert.equal(o.description, "StyleSnap Pro Lifetime Pass");
+    assert.equal(o.description, "Lifetime Studio Pass");
+    assert.equal(o.image, "https://stylesnappro.vercel.app/arthnode-logo.png");
+    assert.deepEqual(o.theme, { color: "#090D16", backdrop_color: "rgba(6, 5, 11, 0.86)" });
+    assert.equal((await fetch(BASE + "/arthnode-logo.png")).status, 200, "logo is served");
     assert.match(o.key, /^rzp_/);
     assert.ok(page.url().endsWith("/"), "stays on the page");
     await ctx.close();
