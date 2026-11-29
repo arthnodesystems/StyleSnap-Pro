@@ -605,3 +605,7 @@ body.is-pro .quota-pill { background: rgba(236, 72, 153, 0.1); border-color: rgb
 .btn.is-busy::before { content: ""; width: 14px; height: 14px; margin-right: 8px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.35); border-top-color: #fff; animation: ssp-spin 0.7s linear infinite; display: inline-block; vertical-align: -2px; }
 @keyframes ssp-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .btn.is-busy::before { animation: none; } }
+
+/* Razorpay Checkout: our page is color-scheme: dark; a scheme mismatch makes Chrome paint the
+   checkout iframe's transparent backdrop solid white. Force the injected container/frame to light. */
+.razorpay-container, .razorpay-checkout-frame { color-scheme: light !important; }

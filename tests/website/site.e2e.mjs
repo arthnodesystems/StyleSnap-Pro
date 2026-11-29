@@ -366,8 +366,9 @@ await test("Buy opens in-page Razorpay Checkout with a server price-locked order
     assert.equal(ORDERS[o.order_id].notes.product, "stylesnap-pro");
     assert.equal(o.name, "Arthnode Systems");
     assert.equal(o.description, "Lifetime Studio Pass");
-    assert.equal(o.image, "https://stylesnappro.vercel.app/arthnode-logo.png");
-    assert.deepEqual(o.theme, { color: "#090D16", backdrop_color: "rgba(6, 5, 11, 0.86)" });
+    assert.match(o.image, /^data:image\/png;base64,iVBORw0KGgo/);
+    assert.equal(Buffer.from(o.image.split(",")[1], "base64").length, readFileSync(join(root, "arthnode-logo.png")).length, "embedded logo = arthnode-logo.png");
+    assert.deepEqual(o.theme, { color: "#090D16", backdrop_color: "#06050B" });
     assert.equal((await fetch(BASE + "/arthnode-logo.png")).status, 200, "logo is served");
     assert.match(o.key, /^rzp_/);
     assert.ok(page.url().endsWith("/"), "stays on the page");
