@@ -23,7 +23,7 @@
     razorpay: {
       script: "https://checkout.razorpay.com/v1/checkout.js",
       createOrder: "/api/create-order",
-      logo: "https://stylesnappro.vercel.app/assets/img/apple-touch-icon.png"
+      logo: "https://stylesnappro.vercel.app/arthnode-logo.png"
     },
     // Set to the listing URL once the Chrome Web Store approves the extension.
     chromeWebStoreUrl: "",
@@ -571,11 +571,11 @@
         amount: o.amount,
         currency: o.currency,
         name: o.name || "Arthnode Systems",
-        description: o.description || "StyleSnap Pro Lifetime Pass",
+        description: o.description || "Lifetime Studio Pass",
         image: SITE.razorpay.logo,
         prefill: remembered ? { email: remembered } : {},
         notes: { product: "stylesnap-pro" },
-        theme: { color: "#7C3AED", backdrop_color: "rgba(6,5,11,0.82)" },
+        theme: { color: "#090D16", backdrop_color: "rgba(6, 5, 11, 0.86)" },
         retry: { enabled: true },
         modal: {
           ondismiss: () => setBuyBusy(false),
