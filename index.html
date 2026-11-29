@@ -97,7 +97,7 @@
           { "@type": "Question", "name": "Does it support Tailwind CSS v4?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Switch between Tailwind v3 and v4 output at any time. v4 output uses the v4 scale names, the dynamic spacing scale, and the token exporter can write a ready-to-paste @theme block." } },
           { "@type": "Question", "name": "Does StyleSnap Pro send my browsing data anywhere?", "acceptedAnswer": { "@type": "Answer", "text": "No. All inspection runs locally in your browser with only the activeTab, scripting and storage permissions. Page content, styles and browsing history never leave your computer." } },
           { "@type": "Question", "name": "Is Lifetime Pro a subscription?", "acceptedAnswer": { "@type": "Answer", "text": "No. It is a single one-time payment with no renewals. It unlocks Pro in both the Web Studio and the Chrome extension on your computer." } },
-          { "@type": "Question", "name": "How do I activate Pro after paying?", "acceptedAnswer": { "@type": "Answer", "text": "After checkout you return to this site with your payment ID filled in. Enter the email you paid with and click Activate. If the StyleSnap Pro extension is installed in the same Chrome profile, it unlocks automatically. You can also paste your payment ID into the extension popup." } },
+          { "@type": "Question", "name": "How do I activate Pro after paying?", "acceptedAnswer": { "@type": "Answer", "text": "Nothing to do: Razorpay checkout opens on this page and Pro unlocks the moment your payment succeeds. If the StyleSnap Pro extension is installed in the same Chrome profile, it unlocks too. On another computer, use Restore purchase with your checkout email and the payment ID (pay_…) from your Razorpay receipt." } },
           { "@type": "Question", "name": "Which browsers are supported?", "acceptedAnswer": { "@type": "Answer", "text": "Google Chrome 116 or newer on Windows, macOS, Linux and ChromeOS. Chromium browsers that install from the Chrome Web Store, such as Edge and Brave, generally work too." } },
           { "@type": "Question", "name": "What counts as a CSS copy on the free plan?", "acceptedAnswer": { "@type": "Answer", "text": "Each click on Copy CSS, or pressing C in the HUD, uses one of your 5 daily copies. Hovering, locking, reading the CSS on screen and the box model never count. The counter resets at midnight in your local time." } }
         ]
@@ -149,7 +149,7 @@
           <p class="lede">StyleSnap Pro puts a 60fps Shadow-DOM HUD on top of any website. Read the real computed styles, convert them to Tailwind v3 or v4, measure spacing like in Figma, and export the whole page's palette as design tokens. Nothing leaves your browser.</p>
           <div class="hero-actions">
             <a class="btn btn-primary btn-lg" href="#studio">Try the live HUD studio</a>
-            <a class="btn btn-ghost btn-lg" data-buy href="#pricing" target="_blank" rel="noopener">Lifetime Pro · <span data-price></span></a>
+            <a class="btn btn-ghost btn-lg" data-buy href="/?checkout=1">Lifetime Pro · <span data-price></span></a>
           </div>
           <ul class="hero-proof" aria-label="Highlights">
             <li><b>60fps</b><span>rAF overlay, zero layout thrash</span></li>
@@ -559,11 +559,11 @@
               <li>SVG &amp; asset grabber</li>
               <li>Lifetime access, no renewals</li>
             </ul>
-            <a class="btn btn-primary btn-block btn-lg" data-buy href="#pricing" target="_blank" rel="noopener">Get Lifetime Pro · <span data-price></span></a>
-            <button type="button" class="link-btn" data-open-activate>Already paid? Activate on this computer</button>
+            <a class="btn btn-primary btn-block btn-lg" data-buy href="/?checkout=1">Get Lifetime Pro · <span data-price></span></a>
+            <button type="button" class="link-btn" data-open-activate>Already bought? Restore purchase on this computer</button>
           </article>
         </div>
-        <p class="fine center">Secure checkout by Razorpay. UPI, cards and wallets accepted where available.</p>
+        <p class="fine center">Secure checkout by Razorpay opens right here. UPI, cards and wallets accepted where available. Pro unlocks the moment payment succeeds.</p>
       </div>
     </section>
 
@@ -580,7 +580,7 @@
           <details><summary>Does it support Tailwind CSS v4?</summary><p>Yes. Switch between v3 and v4 output any time. v4 output uses the v4 scale names and dynamic spacing, and the token exporter writes a ready-to-paste <code>@theme</code> block.</p></details>
           <details><summary>Does StyleSnap Pro send my browsing data anywhere?</summary><p>No. Inspection runs locally in your browser with only the <code>activeTab</code>, <code>scripting</code> and <code>storage</code> permissions. Page content, styles and browsing history never leave your computer.</p></details>
           <details><summary>Is Lifetime Pro a subscription?</summary><p>No. It's a single one-time payment with no renewals. It unlocks Pro in both the Web Studio and the Chrome extension on your computer.</p></details>
-          <details><summary>How do I activate Pro after paying?</summary><p>After checkout you come back here with your payment ID filled in. Enter the email you paid with and click Activate. If the extension is installed in the same Chrome profile, it unlocks too. You can also paste your payment ID (<code>pay_…</code>, from your Razorpay receipt) into the extension popup.</p></details>
+          <details><summary>How do I activate Pro after paying?</summary><p>Nothing to do. Razorpay checkout opens right on this page and Pro unlocks the moment your payment succeeds. If the extension is installed in the same Chrome profile, it unlocks too. On another computer, click <b>Restore purchase</b> and enter your checkout email and the payment ID (<code>pay_…</code>) from your Razorpay receipt, here or in the extension popup.</p></details>
           <details><summary>What counts as a CSS copy on the free plan?</summary><p>Each click on Copy CSS, or pressing <kbd>C</kbd> in the HUD, uses one of your 5 daily copies. Hovering, locking, reading the CSS on screen and the box model never count. The counter resets at midnight, local time.</p></details>
           <details><summary>Which browsers are supported?</summary><p>Google Chrome 116 or newer on Windows, macOS, Linux and ChromeOS. Chromium browsers that install from the Chrome Web Store, like Edge and Brave, generally work too. Like every extension, it can't run on <code>chrome://</code> pages or the Chrome Web Store itself.</p></details>
         </div>
@@ -668,8 +668,8 @@
   <dialog class="dialog" id="activateDialog" aria-labelledby="activateTitle">
     <form method="dialog" class="dlg-close-form"><button class="dlg-x" aria-label="Close">✕</button></form>
     <div class="dlg-body" id="activateForm">
-      <h2 id="activateTitle">Activate Lifetime Pro</h2>
-      <p class="dlg-lede" id="activateLede">Enter the email you paid with and your Razorpay payment ID (<code>pay_…</code> from your receipt).</p>
+      <h2 id="activateTitle">Restore purchase on this computer</h2>
+      <p class="dlg-lede" id="activateLede">Bought Pro on another computer? Enter the email you paid with and your Razorpay payment ID (<code>pay_…</code> from your receipt email).</p>
       <form id="activateFormEl" novalidate>
         <label class="field">
           <span>Checkout email</span>
@@ -680,7 +680,7 @@
           <input id="actReceipt" type="text" autocomplete="off" spellcheck="false" placeholder="pay_XXXXXXXXXXXXXX" required />
         </label>
         <p class="field-err" id="actErr" role="alert" hidden></p>
-        <button type="submit" class="btn btn-primary btn-block" id="actSubmit">Activate on this computer</button>
+        <button type="submit" class="btn btn-primary btn-block" id="actSubmit">Restore Pro on this computer</button>
         <p class="fine">Computer ID <code id="deviceId">—</code>. The StyleSnap Pro extension in this Chrome profile unlocks automatically.</p>
       </form>
     </div>
@@ -699,8 +699,8 @@
       <span class="lk big">PRO</span>
       <h2 id="upgradeTitle">Unlock <span id="upgradeWhat">Tailwind</span></h2>
       <p class="dlg-lede" id="upgradeLede">Lifetime Pro unlocks 1-click Tailwind, token export, Alt rulers, the asset grabber and unlimited CSS copies.</p>
-      <a class="btn btn-primary btn-block btn-lg" data-buy href="#pricing" target="_blank" rel="noopener">Get Lifetime Pro · <span data-price></span></a>
-      <button type="button" class="link-btn" data-open-activate>Already paid? Activate</button>
+      <a class="btn btn-primary btn-block btn-lg" data-buy href="/?checkout=1">Get Lifetime Pro · <span data-price></span></a>
+      <button type="button" class="link-btn" data-open-activate>Already bought? Restore purchase</button>
     </div>
   </dialog>
 

@@ -10,13 +10,13 @@ export const PRICING_URL = SITE_ORIGIN + "/#pricing";
 export const ACTIVATE_HELP_URL = SITE_ORIGIN + "/#activate";
 export const SUPPORT_EMAIL = "arthnodesystems@gmail.com";
 
-// Checkout. The real Razorpay Payment Page links live ONLY in api/_lib/config.js on the website
-// (INR_LINK / USD_LINK). The extension sends buyers to the website's pricing section or to
-// /buy/inr | /buy/usd, so swapping a link never needs a new extension build.
+// Checkout: the Upgrade buttons open the website with ?checkout=1, which starts Razorpay Checkout
+// in-page (price fixed on the server). Pro then syncs back to the extension automatically.
 // The extension never shows both prices: it shows exactly one based on timezone.
+export const CHECKOUT_URL = SITE_ORIGIN + "/?checkout=1";
 export const CHECKOUT = {
-  INR: { url: SITE_ORIGIN + "/buy/inr", label: "₹299", note: "one-time · lifetime" },
-  USD: { url: SITE_ORIGIN + "/buy/usd", label: "$19", note: "one-time · lifetime" }
+  INR: { url: CHECKOUT_URL, label: "₹299", note: "one-time · lifetime" },
+  USD: { url: CHECKOUT_URL, label: "$19", note: "one-time · lifetime" }
 };
 
 // Free tier

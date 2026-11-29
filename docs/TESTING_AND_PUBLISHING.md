@@ -112,7 +112,7 @@ The script refuses to build if `manifest.json` and `config.js` versions differ o
    - `activeTab`: *Runs the inspector only on the tab where the user clicks the toolbar button or presses the shortcut.*
    - `scripting`: *Injects the inspector overlay and the page colour/font scanner into that tab.*
    - `storage`: *Saves settings, the last inspected element, the daily free-copy counter and the license status.*
-   - Host permission `https://stylesnappro.vercel.app/*`: *Our own website. The extension calls our /api/verify-payment endpoint to confirm a Pro purchase with Razorpay, and reads the license a user activated on our site so the extension unlocks automatically. No other sites are accessed.*
+   - Host permission `https://stylesnappro.vercel.app/*`: *Our own website. The extension calls our /api/verify-payment endpoint to confirm a Pro purchase with Razorpay (restore purchase), and reads the license a user activated on our site so the extension unlocks automatically. No other sites are accessed.*
    - Remote code: **No, I am not using remote code.**
    - Data usage: declare **Authentication information** (Razorpay payment ID + checkout email + a random per-install device ID, sent to our own server only to verify the purchase) and certify it isn't sold or used for unrelated purposes. No browsing data or page content is collected.
    - Privacy policy URL: the website's `#legal` privacy section (must be live before submitting).

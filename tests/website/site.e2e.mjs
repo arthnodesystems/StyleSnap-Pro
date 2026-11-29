@@ -6,7 +6,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { serve } from "./serve.mjs";
-import { installRazorpayMock } from "../helpers/razorpay-mock.mjs";
+import { installRazorpayMock, payOrder, ORDERS } from "../helpers/razorpay-mock.mjs";
 
 installRazorpayMock(); // /api/verify-payment runs in-process against a mocked Razorpay
 
@@ -34,6 +34,13 @@ async function test(name, fn) {
 async function open(opts = {}, path = "/") {
   const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1440, height: 900 }, timezoneId: opts.tz || "America/New_York", hasTouch: !!opts.touch, isMobile: !!opts.touch });
   await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: BASE });
+  // Stand-in for https://checkout.razorpay.com/v1/checkout.js: records options, opens nothing.
+  await ctx.route("https://checkout.razorpay.com/v1/checkout.js", (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: "window.Razorpay=function(o){this.opts=o;this.ev={};window.__rzp=this;};Razorpay.prototype.on=function(e,f){this.ev[e]=f};Razorpay.prototype.open=function(){window.__rzpOpened=(window.__rzpOpened||0)+1};"
+    })
+  );
   const page = await ctx.newPage();
   page.errors = [];
   page.on("console", (m) => (m.type() === "error" || m.type() === "warning") && page.errors.push(m.text()));
@@ -87,7 +94,7 @@ await test("silent regional pricing: India sees only ₹299", async () => {
   const text = await page.evaluate(() => document.body.innerText);
   assert.ok(text.includes("₹299"));
   assert.ok(!text.includes("$19"), "no USD price visible");
-  assert.equal(await page.getAttribute(".plan-pro [data-buy]", "href"), "/buy/inr");
+  assert.equal(await page.getAttribute(".plan-pro [data-buy]", "href"), "/?checkout=1");
   await ctx.close();
 });
 
@@ -96,7 +103,7 @@ await test("silent regional pricing: rest of world sees only $19", async () => {
   const text = await page.evaluate(() => document.body.innerText);
   assert.ok(text.includes("$19"));
   assert.ok(!text.includes("₹"), "no INR visible");
-  assert.equal(await page.getAttribute(".plan-pro [data-buy]", "href"), "/buy/usd");
+  assert.equal(await page.getAttribute(".plan-pro [data-buy]", "href"), "/?checkout=1");
   assert.ok(await page.locator("#currencySwitch").isHidden());
   await ctx.close();
 });
@@ -347,16 +354,72 @@ await test("live verification: USD payment and a FOUNDER_KEYS key unlock", async
   }
 });
 
-await test("/buy/inr and /buy/usd redirect (placeholder links fall back to pricing)", async () => {
-  for (const p of ["/buy/inr", "/buy/usd"]) {
-    const r = await fetch(BASE + p, { redirect: "manual" });
-    assert.equal(r.status, 302, p);
-    assert.equal(r.headers.get("location"), "/?checkout=soon#pricing");
+await test("Buy opens in-page Razorpay Checkout with a server price-locked order", async () => {
+  for (const [tz, cur, amt] of [["Asia/Kolkata", "INR", 29900], ["Europe/Berlin", "USD", 1900]]) {
+    const { ctx, page } = await open({ tz });
+    await page.click(".plan-pro [data-buy]");
+    await page.waitForFunction(() => window.__rzpOpened === 1);
+    const o = await page.evaluate(() => { const x = window.__rzp.opts; return { key: x.key, order_id: x.order_id, amount: x.amount, currency: x.currency, name: x.name, description: x.description }; });
+    assert.equal(o.currency, cur);
+    assert.equal(o.amount, amt);
+    assert.equal(ORDERS[o.order_id].amount, amt);
+    assert.equal(ORDERS[o.order_id].notes.product, "stylesnap-pro");
+    assert.equal(o.name, "Arthnode Systems");
+    assert.equal(o.description, "StyleSnap Pro Lifetime Pass");
+    assert.match(o.key, /^rzp_/);
+    assert.ok(page.url().endsWith("/"), "stays on the page");
+    await ctx.close();
   }
-  const { ctx, page } = await open({}, "/?checkout=soon#pricing");
-  await page.waitForTimeout(500);
-  assert.match(await page.textContent("#toast"), /Checkout opens very soon/);
-  assert.ok(!page.url().includes("checkout=soon"));
+});
+
+await test("Successful payment unlocks Pro automatically (no typing) and syncs to the extension", async () => {
+  const { ctx, page } = await open();
+  await page.evaluate(() => window.addEventListener("STYLESNAP_PRO_SYNC", () => (window.__synced = true)));
+  await page.click(".plan-pro [data-buy]");
+  await page.waitForFunction(() => window.__rzpOpened === 1);
+  const orderId = await page.evaluate(() => window.__rzp.opts.order_id);
+  const resp = payOrder(orderId, { email: "Popup@Example.com" });
+  await page.evaluate((r) => window.__rzp.opts.handler(r), resp);
+  await page.waitForFunction(() => document.body.classList.contains("is-pro"), null, { timeout: 8000 });
+  const lic = await page.evaluate(() => JSON.parse(localStorage.getItem("stylesnap_pro_license")));
+  assert.equal(lic.email, "popup@example.com");
+  assert.equal(lic.paymentId, resp.razorpay_payment_id);
+  assert.equal(lic.source, "server");
+  assert.ok(await page.evaluate(() => window.__synced === true), "STYLESNAP_PRO_SYNC fired");
+  assert.ok(await page.locator("#activateDone").isVisible());
+  assert.equal(await page.evaluate(() => localStorage.getItem("stylesnap_pending_checkout")), null);
+  await page.reload();
+  await page.waitForTimeout(300);
+  assert.ok(await pro(page), "survives reload");
+  await ctx.close();
+});
+
+await test("A forged checkout response never unlocks", async () => {
+  const { ctx, page } = await open();
+  await page.click(".plan-pro [data-buy]");
+  await page.waitForFunction(() => window.__rzpOpened === 1);
+  const orderId = await page.evaluate(() => window.__rzp.opts.order_id);
+  await page.evaluate((o) => window.__rzp.opts.handler({ razorpay_order_id: o, razorpay_payment_id: "pay_Nq8Zt2LmXv4RcW", razorpay_signature: "a".repeat(64) }), orderId);
+  await page.waitForFunction(() => !document.querySelector("#actErr").hidden, null, { timeout: 8000 });
+  assert.equal(await pro(page), false);
+  assert.match(await page.textContent("#actErr"), /bad_signature/);
+  await ctx.close();
+});
+
+await test("?checkout=1 (extension Upgrade) opens checkout on load and cleans the URL; dismiss resets buttons", async () => {
+  const { ctx, page } = await open({}, "/?checkout=1");
+  await page.waitForFunction(() => window.__rzpOpened === 1);
+  assert.ok(!page.url().includes("checkout=1"));
+  assert.ok(await page.locator(".plan-pro [data-buy].is-busy").count());
+  await page.evaluate(() => window.__rzp.opts.modal.ondismiss());
+  assert.equal(await page.locator("[data-buy].is-busy").count(), 0);
+  await ctx.close();
+});
+
+await test("Restore purchase dialog is reachable from pricing", async () => {
+  const { ctx, page } = await open();
+  await page.click(".plan-pro [data-open-activate]");
+  assert.match(await page.textContent("#activateTitle"), /Restore purchase/);
   await ctx.close();
 });
 

@@ -6,7 +6,7 @@ On-page CSS, Tailwind & design-token inspector for Chrome (Manifest V3), plus it
 |---|---|
 | `extension/` | Chrome extension v3.0.0. Load this folder unpacked, or zip its contents for the Web Store. |
 | `index.html`, `assets/` | Companion website (Vercel). |
-| `api/` | Vercel functions: `verify-payment.js` (Razorpay check, signed license), `checkout.js` (`/buy/inr`, `/buy/usd`). **Razorpay links live in `api/_lib/config.js`.** |
+| `api/` | Vercel functions: `create-order.js` (price-locked Razorpay order), `verify-payment.js` (checkout signature + restore, signed license). Prices live in `api/_lib/config.js`. |
 | `docs/AUDIT.md` | Phase 1 audit of v2.1.0: bugs, paywall bypasses, security, UX. |
 | `docs/TESTING_AND_PUBLISHING.md` | Load-unpacked steps, manual test checklist, packaging and Chrome Web Store submission. |
 | `docs/PHASE3_SERVER_CONTRACT.md` | `/api/verify-payment`: env vars, checks, responses, token format. |

@@ -1,111 +1,51 @@
 // POST /api/verify-payment: confirms a StyleSnap Pro purchase with Razorpay and returns a signed license.
 //
-// Request  { paymentId: "pay_…" | founder key, email, deviceId, product?, client?, version? }
-// 200      { ok: true, token, plan: "lifetime", kind: "razorpay" | "founder" }
-// 4xx      { ok: false, error: "bad_request" | "not_found" | "not_captured" | "refunded" |
-//                              "amount_mismatch" | "email_mismatch" | "wrong_product" }
+// Two ways in:
+//  (a) Checkout (website popup, right after paying):
+//      { razorpay_order_id, razorpay_payment_id, razorpay_signature, deviceId }
+//      Checks Razorpay's signature HMAC_SHA256(order_id + "|" + payment_id, RAZORPAY_KEY_SECRET),
+//      then fetches the payment. The buyer's email comes from Razorpay, so nothing is typed.
+//  (b) Restore (second computer, extension popup, license sync from the website):
+//      { paymentId: "pay_…" | founder key, email, deviceId }
+//
+// 200      { ok: true, token, plan: "lifetime", kind: "razorpay" | "founder", paymentId, email }
+// 4xx      { ok: false, error: "bad_request" | "bad_signature" | "not_found" | "not_captured" |
+//                              "refunded" | "amount_mismatch" | "email_mismatch" | "wrong_product" }
 // 5xx/429  { ok: false, error: "server_misconfigured" | "razorpay_unavailable" | "rate_limited" }
 //          Clients treat these as "try again later" and never remove an existing license for them.
 //
-// Environment variables (Vercel → Project → Settings → Environment Variables). Never in client code.
-//   RAZORPAY_KEY_ID          rzp_live_…  (read-only use: GET /v1/payments/:id)
-//   RAZORPAY_KEY_SECRET      matching secret
-//   LICENSE_SIGNING_SECRET   ≥ 32 random chars; signs tokens with HMAC-SHA256
-//   FOUNDER_KEYS             optional, comma-separated promo/review keys (SSPRO-XXXX-XXXX-XXXX)
-//   PRODUCT_CHECK            optional: "log" (default) | "strict" | "off". In strict mode the payment's
-//                            description/notes must contain PRODUCT_TAG, so receipts for other products
-//                            sold on the same Razorpay account (e.g. TableSnap) can't unlock StyleSnap.
-//   PRODUCT_TAG              optional, default "stylesnap" (case-insensitive)
-//   ALLOWED_EXTENSION_IDS    optional, comma-separated Chrome extension IDs for CORS. Empty = any.
+// Environment variables (Vercel only, never in client code):
+//   RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET   live API key pair
+//   LICENSE_SIGNING_SECRET                 ≥ 32 random chars; signs license tokens (HMAC-SHA256)
+//   FOUNDER_KEYS                           optional, comma-separated SSPRO-XXXX-XXXX-XXXX keys
+//   PRODUCT_CHECK                          optional: "strict" (default) | "log" | "off"
+//   ALLOWED_EXTENSION_IDS                  optional CORS pin for the published extension ID
 
 const crypto = require("crypto");
-const { PRODUCT, MIN_AMOUNT, SITE_ORIGIN } = require("./_lib/config");
+const { PRODUCT, PRICES } = require("./_lib/config");
+const { env, list, preflight, send, readBody, makeLimiter, sha256Hex, safeEqual, razorpayKeys, razorpay } = require("./_lib/http");
 
 const RE = {
   pay: /^pay_[A-Za-z0-9]{14}$/,
+  order: /^order_[A-Za-z0-9]{10,24}$/,
+  sig: /^[0-9a-f]{64}$/,
   founder: /^SSPRO-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/,
   device: /^SSP-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/,
-  email: /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/,
-  extOrigin: /^chrome-extension:\/\/([a-p]{32})$/
+  email: /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/
 };
 
-const env = (k) => String(process.env[k] || "").trim();
-const list = (k) => env(k).split(",").map((s) => s.trim()).filter(Boolean);
-
-// ------------------------------------------------------------------------------------- CORS
-function applyCors(req, res) {
-  const origin = String(req.headers.origin || "");
-  const ids = list("ALLOWED_EXTENSION_IDS");
-  const m = RE.extOrigin.exec(origin);
-  const allowed = origin === SITE_ORIGIN || (m && (ids.length === 0 || ids.includes(m[1])));
-  if (allowed) {
-    res.setHeader("Access-Control-Allow-Origin", origin);
-    res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-    res.setHeader("Access-Control-Max-Age", "600");
-  }
-  res.setHeader("Vary", "Origin");
-}
-
-// ------------------------------------------------------------------- per-instance rate limit
-// Best effort (each serverless instance has its own memory). Stops casual ID-guessing loops;
-// guessing a real 14-char Razorpay ID is infeasible anyway.
-const hits = new Map();
-function rateLimited(req) {
-  const ip = String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "?").split(",")[0].trim();
-  const now = Date.now();
-  const h = hits.get(ip) || { n: 0, reset: now + 10 * 60 * 1000 };
-  if (now > h.reset) {
-    h.n = 0;
-    h.reset = now + 10 * 60 * 1000;
-  }
-  h.n += 1;
-  hits.set(ip, h);
-  if (hits.size > 5000) for (const [k, v] of hits) if (now > v.reset) hits.delete(k);
-  return h.n > 30;
-}
-
-// ------------------------------------------------------------------------------- helpers
-function send(res, status, body) {
-  res.statusCode = status;
-  res.setHeader("Content-Type", "application/json; charset=utf-8");
-  res.setHeader("Cache-Control", "no-store");
-  res.end(JSON.stringify(body));
-}
-
-async function readBody(req) {
-  if (req.body && typeof req.body === "object") return req.body;
-  if (typeof req.body === "string") return JSON.parse(req.body);
-  const chunks = [];
-  let size = 0;
-  for await (const c of req) {
-    size += c.length;
-    if (size > 4096) throw new Error("too_large");
-    chunks.push(c);
-  }
-  return chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {};
-}
-
-const sha256Hex = (s) => crypto.createHash("sha256").update(s).digest("hex");
-
-function safeEqual(a, b) {
-  const x = Buffer.from(sha256Hex(String(a)));
-  const y = Buffer.from(sha256Hex(String(b)));
-  return crypto.timingSafeEqual(x, y);
-}
+const limited = makeLimiter(30, 10 * 60 * 1000);
 
 function signToken(payload, secret) {
   const p = Buffer.from(JSON.stringify(payload)).toString("base64url");
-  const s = crypto.createHmac("sha256", secret).update(p).digest("base64url");
-  return p + "." + s;
+  return p + "." + crypto.createHmac("sha256", secret).update(p).digest("base64url");
 }
 
-// Exported for tests and for any future server-side re-check.
+// Exported for tests and any future server-side re-check.
 function verifyToken(token, secret) {
   const [p, s] = String(token || "").split(".");
   if (!p || !s || !secret) return null;
-  const expect = crypto.createHmac("sha256", secret).update(p).digest("base64url");
-  if (!safeEqual(s, expect)) return null;
+  if (!safeEqual(s, crypto.createHmac("sha256", secret).update(p).digest("base64url"))) return null;
   try {
     const payload = JSON.parse(Buffer.from(p, "base64url").toString("utf8"));
     return payload && payload.prod === PRODUCT ? payload : null;
@@ -114,44 +54,69 @@ function verifyToken(token, secret) {
   }
 }
 
-async function fetchPayment(id, keyId, keySecret) {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 7000);
+const realEmail = (e) => {
+  const v = String(e || "").trim().toLowerCase();
+  return v && v !== "void@razorpay.com" && RE.email.test(v) ? v : "";
+};
+
+// Shared payment checks. Returns { error, status } on failure or { payment, order } on success.
+async function checkPayment(keys, paymentId, { expectOrderId } = {}) {
+  let r;
   try {
-    const r = await fetch("https://api.razorpay.com/v1/payments/" + encodeURIComponent(id), {
-      headers: { Authorization: "Basic " + Buffer.from(keyId + ":" + keySecret).toString("base64") },
-      signal: ctrl.signal
-    });
-    let body = null;
-    try {
-      body = await r.json();
-    } catch (e) {
-      body = null;
+    r = await razorpay("GET", "/payments/" + encodeURIComponent(paymentId), keys);
+  } catch (e) {
+    console.error("[verify-payment] Razorpay request failed:", e && e.name);
+    return { status: 502, error: "razorpay_unavailable" };
+  }
+  if (r.status === 401) {
+    console.error("[verify-payment] Razorpay rejected the API keys (401). Check RAZORPAY_KEY_ID / SECRET and live vs test mode.");
+    return { status: 500, error: "server_misconfigured" };
+  }
+  if (r.status === 400 || r.status === 404) return { status: 404, error: "not_found" };
+  if (r.status !== 200 || !r.body || r.body.id !== paymentId) {
+    console.error("[verify-payment] unexpected Razorpay status", r.status);
+    return { status: 502, error: "razorpay_unavailable" };
+  }
+  const p = r.body;
+  if (expectOrderId && p.order_id !== expectOrderId) return { status: 400, error: "bad_signature" };
+  if (p.status === "refunded" || Number(p.amount_refunded) > 0 || p.refund_status) return { status: 403, error: "refunded" };
+  if (p.status !== "captured" && p.status !== "authorized") return { status: 402, error: "not_captured" };
+  const cur = String(p.currency || "").toUpperCase();
+  if (!Object.prototype.hasOwnProperty.call(PRICES, cur) || !(Number(p.amount) >= PRICES[cur])) {
+    return { status: 403, error: "amount_mismatch" };
+  }
+
+  // Product check: our own checkout tags every order with notes.product = "stylesnap-pro".
+  // This keeps receipts for other products on the same Razorpay account (e.g. TableSnap) out.
+  const mode = (env("PRODUCT_CHECK") || "strict").toLowerCase();
+  let order = null;
+  if (mode !== "off") {
+    let tagged = false;
+    if (p.order_id) {
+      try {
+        const o = await razorpay("GET", "/orders/" + encodeURIComponent(p.order_id), keys);
+        if (o.status === 200 && o.body) order = o.body;
+        else if (o.status >= 500) return { status: 502, error: "razorpay_unavailable" };
+      } catch (e) {
+        return { status: 502, error: "razorpay_unavailable" };
+      }
+      tagged = !!(order && order.notes && order.notes.product === PRODUCT);
     }
-    return { status: r.status, body };
-  } finally {
-    clearTimeout(timer);
+    if (!tagged) {
+      const notes = p.notes && typeof p.notes === "object" ? p.notes : {};
+      tagged = notes.product === PRODUCT;
+    }
+    if (!tagged) {
+      console.warn("[verify-payment] payment is not tagged as StyleSnap Pro", JSON.stringify({ id: p.id, mode, order: p.order_id || null }));
+      if (mode === "strict") return { status: 403, error: "wrong_product" };
+    }
   }
+  return { payment: p, order, cur };
 }
 
-function productMatches(payment, tag) {
-  const notes = payment.notes && typeof payment.notes === "object" ? payment.notes : {};
-  const hay = [payment.description, ...Object.keys(notes), ...Object.values(notes)].map((v) => String(v || "")).join(" ").toLowerCase();
-  return hay.includes(tag.toLowerCase());
-}
-
-// ------------------------------------------------------------------------------- handler
 async function handler(req, res) {
-  applyCors(req, res);
-  if (req.method === "OPTIONS") {
-    res.statusCode = 204;
-    return res.end();
-  }
-  if (req.method !== "POST") {
-    res.setHeader("Allow", "POST, OPTIONS");
-    return send(res, 405, { ok: false, error: "method_not_allowed" });
-  }
-  if (rateLimited(req)) return send(res, 429, { ok: false, error: "rate_limited" });
+  if (preflight(req, res)) return;
+  if (limited(req)) return send(res, 429, { ok: false, error: "rate_limited" });
 
   let body;
   try {
@@ -159,84 +124,64 @@ async function handler(req, res) {
   } catch (e) {
     return send(res, 400, { ok: false, error: "bad_request" });
   }
-  const paymentId = String(body.paymentId || "").trim();
-  const email = String(body.email || "").trim().toLowerCase();
   const deviceId = String(body.deviceId || "").trim().toUpperCase();
-  if (!RE.email.test(email) || !RE.device.test(deviceId) || (!RE.pay.test(paymentId) && !RE.founder.test(paymentId.toUpperCase()))) {
-    return send(res, 400, { ok: false, error: "bad_request" });
-  }
+  if (!RE.device.test(deviceId)) return send(res, 400, { ok: false, error: "bad_request" });
 
   const secret = env("LICENSE_SIGNING_SECRET");
   if (secret.length < 32) {
     console.error("[verify-payment] LICENSE_SIGNING_SECRET missing or shorter than 32 characters");
     return send(res, 500, { ok: false, error: "server_misconfigured" });
   }
-  const base = { v: 1, prod: PRODUCT, dev: deviceId, plan: "lifetime", iat: Date.now(), ehash: sha256Hex(email) };
+  const base = { v: 1, prod: PRODUCT, dev: deviceId, plan: "lifetime", iat: Date.now() };
 
-  // ---- Founder / promo / reviewer keys (only the ones listed in FOUNDER_KEYS are valid)
-  if (RE.founder.test(paymentId.toUpperCase())) {
-    const key = paymentId.toUpperCase();
-    const ok = list("FOUNDER_KEYS").some((k) => safeEqual(k.toUpperCase(), key));
-    if (!ok) return send(res, 404, { ok: false, error: "not_found" });
-    return send(res, 200, { ok: true, kind: "founder", plan: "lifetime", token: signToken({ ...base, pid: key, kind: "founder" }, secret) });
+  // ---------------------------------------------------------------- (a) checkout verification
+  if (body.razorpay_order_id || body.razorpay_signature) {
+    const orderId = String(body.razorpay_order_id || "").trim();
+    const paymentId = String(body.razorpay_payment_id || "").trim();
+    const signature = String(body.razorpay_signature || "").trim().toLowerCase();
+    if (!RE.order.test(orderId) || !RE.pay.test(paymentId) || !RE.sig.test(signature)) {
+      return send(res, 400, { ok: false, error: "bad_request" });
+    }
+    const keys = razorpayKeys();
+    if (!keys) return send(res, 500, { ok: false, error: "server_misconfigured" });
+    const expected = crypto.createHmac("sha256", keys.keySecret).update(orderId + "|" + paymentId).digest("hex");
+    if (!safeEqual(expected, signature)) return send(res, 400, { ok: false, error: "bad_signature" });
+
+    const c = await checkPayment(keys, paymentId, { expectOrderId: orderId });
+    if (c.error) return send(res, c.status, { ok: false, error: c.error });
+    const email = realEmail(c.payment.email);
+    const token = signToken({ ...base, pid: paymentId, kind: "razorpay", cur: c.cur, st: c.payment.status, ehash: email ? sha256Hex(email) : null }, secret);
+    // The email is the buyer's own (from Razorpay); the page needs it to store and restore the license.
+    return send(res, 200, { ok: true, kind: "razorpay", plan: "lifetime", paymentId, email: email || null, token });
   }
 
-  // ---- Razorpay payment
-  const keyId = env("RAZORPAY_KEY_ID");
-  const keySecret = env("RAZORPAY_KEY_SECRET");
-  if (!keyId || !keySecret) {
+  // ---------------------------------------------------------------- (b) restore purchase
+  const paymentId = String(body.paymentId || "").trim();
+  const email = String(body.email || "").trim().toLowerCase();
+  if (!RE.email.test(email) || (!RE.pay.test(paymentId) && !RE.founder.test(paymentId.toUpperCase()))) {
+    return send(res, 400, { ok: false, error: "bad_request" });
+  }
+
+  if (RE.founder.test(paymentId.toUpperCase())) {
+    const key = paymentId.toUpperCase();
+    if (!list("FOUNDER_KEYS").some((k) => safeEqual(k.toUpperCase(), key))) return send(res, 404, { ok: false, error: "not_found" });
+    return send(res, 200, { ok: true, kind: "founder", plan: "lifetime", paymentId: key, email, token: signToken({ ...base, pid: key, kind: "founder", ehash: sha256Hex(email) }, secret) });
+  }
+
+  const keys = razorpayKeys();
+  if (!keys) {
     console.error("[verify-payment] RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET not set");
     return send(res, 500, { ok: false, error: "server_misconfigured" });
   }
+  const c = await checkPayment(keys, paymentId);
+  if (c.error) return send(res, c.status, { ok: false, error: c.error });
+  const payEmail = realEmail(c.payment.email);
+  if (payEmail && payEmail !== email) return send(res, 403, { ok: false, error: "email_mismatch" });
 
-  let r;
-  try {
-    r = await fetchPayment(paymentId, keyId, keySecret);
-  } catch (e) {
-    console.error("[verify-payment] Razorpay request failed:", e && e.name);
-    return send(res, 502, { ok: false, error: "razorpay_unavailable" });
-  }
-  if (r.status === 401) {
-    console.error("[verify-payment] Razorpay rejected the API keys (401). Check RAZORPAY_KEY_ID / SECRET and live vs test mode.");
-    return send(res, 500, { ok: false, error: "server_misconfigured" });
-  }
-  if (r.status === 400 || r.status === 404) return send(res, 404, { ok: false, error: "not_found" });
-  if (r.status !== 200 || !r.body || r.body.id !== paymentId) {
-    console.error("[verify-payment] unexpected Razorpay status", r.status);
-    return send(res, 502, { ok: false, error: "razorpay_unavailable" });
-  }
-
-  const p = r.body;
-  if (p.status === "refunded" || Number(p.amount_refunded) > 0 || p.refund_status) {
-    return send(res, 403, { ok: false, error: "refunded" });
-  }
-  if (p.status !== "captured" && p.status !== "authorized") {
-    return send(res, 402, { ok: false, error: "not_captured" });
-  }
-  const cur = String(p.currency || "").toUpperCase();
-  if (!(cur in MIN_AMOUNT) || !(Number(p.amount) >= MIN_AMOUNT[cur])) {
-    return send(res, 403, { ok: false, error: "amount_mismatch" });
-  }
-  const payEmail = String(p.email || "").trim().toLowerCase();
-  if (payEmail && payEmail !== "void@razorpay.com" && payEmail !== email) {
-    return send(res, 403, { ok: false, error: "email_mismatch" });
-  }
-
-  const mode = (env("PRODUCT_CHECK") || "log").toLowerCase();
-  if (mode !== "off") {
-    const tag = env("PRODUCT_TAG") || "stylesnap";
-    const match = productMatches(p, tag);
-    if (!match) {
-      // Logs only the description and note *names*, never buyer details.
-      console.warn("[verify-payment] product tag not found", JSON.stringify({ id: p.id, mode, description: p.description || null, noteKeys: Object.keys(p.notes || {}) }));
-      if (mode === "strict") return send(res, 403, { ok: false, error: "wrong_product" });
-    }
-  }
-
-  const token = signToken({ ...base, pid: paymentId, kind: "razorpay", cur, st: p.status }, secret);
-  return send(res, 200, { ok: true, kind: "razorpay", plan: "lifetime", token });
+  const token = signToken({ ...base, pid: paymentId, kind: "razorpay", cur: c.cur, st: c.payment.status, ehash: sha256Hex(email) }, secret);
+  return send(res, 200, { ok: true, kind: "razorpay", plan: "lifetime", paymentId, email, token });
 }
 
 module.exports = handler;
 module.exports.verifyToken = verifyToken;
-module.exports._test = { signToken, productMatches, hits };
+module.exports._limiter = limited;

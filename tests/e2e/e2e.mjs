@@ -201,6 +201,12 @@ const pal = await popup.locator(".sw").count();
 assert.ok(pal >= 4, "palette swatches: " + pal);
 ok(`design-system scan found ${pal} palette colors`);
 
+// Upgrade buttons open the website with ?checkout=1 (in-page Razorpay Checkout)
+await msg({ type: "OPEN_PRICING" });
+const opened = await sw.evaluate(() => chrome.tabs.query({}).then((ts) => ts.map((t) => t.pendingUrl || t.url)));
+assert.ok(opened.includes("https://stylesnappro.vercel.app/?checkout=1"), opened.join(", "));
+ok("Upgrade opens https://stylesnappro.vercel.app/?checkout=1");
+
 // Re-check: a stored license whose payment is later refunded is removed on the next server check.
 await msg({ type: "DEACTIVATE" });
 const r2 = await msg({ type: "ACTIVATE", email: "auth@example.com", receipt: "pay_Au3Hn5BvCx7ZpQ" });

@@ -7,7 +7,6 @@ CFG=$(node -p "require('fs').readFileSync('./extension/config.js','utf8').match(
 if [ "$VERSION" != "$CFG" ]; then echo "manifest.json ($VERSION) and config.js ($CFG) versions differ" >&2; exit 1; fi
 HP=$(node -p "JSON.stringify(require('./extension/manifest.json').host_permissions || [])")
 if [ "$HP" != '["https://stylesnappro.vercel.app/*"]' ]; then echo "host_permissions must be exactly the StyleSnap site (got $HP)" >&2; exit 1; fi
-if grep -q 'PASTE_STYLESNAP_' api/_lib/config.js; then echo "note: api/_lib/config.js still has placeholder Razorpay links (website side; the zip itself doesn't contain them)" >&2; fi
 mkdir -p dist
 OUT="dist/stylesnap-pro-v$VERSION.zip"
 rm -f "$OUT"

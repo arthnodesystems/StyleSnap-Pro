@@ -5,7 +5,7 @@
 import {
   EXT_VERSION,
   SITE_ORIGIN,
-  PRICING_URL,
+  CHECKOUT_URL,
   DAILY_FREE_CSS_COPIES,
   FREE_TAILWIND_PREVIEW_CLASSES,
   SERVER_VERIFICATION,
@@ -509,7 +509,7 @@ async function handle(msg, sender) {
       return { ok: true, prefs };
     }
     case "OPEN_PRICING":
-      await chrome.tabs.create({ url: PRICING_URL });
+      await chrome.tabs.create({ url: CHECKOUT_URL });
       return { ok: true };
     case "OPEN_URL": {
       let u;
