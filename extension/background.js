@@ -17,7 +17,6 @@ import {
   sealLicense,
   checkStoredLicense,
   verifyLicenseWithServer,
-  verifyServerToken,
   integrityTag
 } from "./lib/license.js";
 
@@ -312,6 +311,9 @@ async function activate(emailRaw, receiptRaw, origin) {
           not_found: "We couldn't find that payment. Check the ID on your Razorpay receipt.",
           not_captured: "That payment hasn't completed yet. Try again in a minute.",
           amount_mismatch: "That payment isn't for StyleSnap Pro.",
+          wrong_product: "That payment isn't for StyleSnap Pro.",
+          email_mismatch: "That email doesn't match the payment. Use the email you entered at checkout.",
+          bad_request: "Check the email and payment ID and try again.",
           refunded: "That payment was refunded.",
           device_limit: "This license is already active on the maximum number of computers. Email support to move it."
         }[res.error] || "Payment could not be verified.";
@@ -493,10 +495,8 @@ async function handle(msg, sender) {
       if (!fromSite(sender)) return { ok: false, error: "forbidden" };
       const e = await getEntitlement();
       if (e.pro) return { ok: true, already: true };
-      if (msg.token && SERVER_VERIFICATION.enabled) {
-        const t = await verifyServerToken(msg.token, { paymentId: msg.paymentId, deviceId: null });
-        if (!t.valid) return { ok: false, error: "bad_token" };
-      }
+      // The website's token is only a hint: activate() always asks the server again with this
+      // extension's own device ID before unlocking.
       return activate(msg.email, msg.paymentId, "website");
     }
     case "SAVE_LAST_ELEMENT":

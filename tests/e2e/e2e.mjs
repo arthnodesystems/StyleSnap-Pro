@@ -9,6 +9,8 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import http from "node:http";
 import assert from "node:assert/strict";
+import { serve as serveSite } from "../website/serve.mjs";
+import { installRazorpayMock } from "../helpers/razorpay-mock.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -19,6 +21,14 @@ cpSync(join(here, "../../extension"), ext, { recursive: true });
 const manifest = JSON.parse(readFileSync(join(ext, "manifest.json"), "utf8"));
 manifest.host_permissions = ["<all_urls>"];
 writeFileSync(join(ext, "manifest.json"), JSON.stringify(manifest));
+// Point the test copy's verification endpoint at a local copy of the real Vercel function
+// (api/verify-payment.js running in-process against a mocked Razorpay API).
+installRazorpayMock();
+const api = await serveSite(0);
+const cfgPath = join(ext, "config.js");
+const cfg = readFileSync(cfgPath, "utf8");
+assert.ok(cfg.includes('endpoint: SITE_ORIGIN + "/api/verify-payment"'));
+writeFileSync(cfgPath, cfg.replace('endpoint: SITE_ORIGIN + "/api/verify-payment"', `endpoint: "http://localhost:${api.address().port}/api/verify-payment"`));
 const shots = process.env.SHOTS_DIR || work;
 
 const html = readFileSync(join(here, "fixture.html"));
@@ -116,10 +126,29 @@ for (const fake of ["pay_aaaaaaaaaaaaaa", "pay_12345678901234", "pay_TestABCdef1
   assert.equal((await msg({ type: "ACTIVATE", email: "x@y.com", receipt: fake })).ok, false, fake);
 }
 ok("fake payment IDs and the leaked v2 master keys are rejected");
+for (const [email, receipt, err] of [
+  ["x@y.com", "pay_Zq8Zt2LmXv4RcW", "not_found"],
+  ["refund@example.com", "pay_Rf6Gt8YhUj2KmN", "refunded"],
+  ["cheap@example.com", "pay_Lw2Ab4Cd6Ef8Gh", "amount_mismatch"],
+  ["eur@example.com", "pay_Eu8Rp4Wq6Zx2Cv", "amount_mismatch"],
+  ["fail@example.com", "pay_Fl9Ed3Cb5Az7Yx", "not_captured"],
+  ["thief@example.com", "pay_Nq8Zt2LmXv4RcW", "email_mismatch"],
+  ["a@b.co", "SSPRO-AAAA-BBBB-0000", "not_found"]
+]) {
+  const r = await msg({ type: "ACTIVATE", email, receipt });
+  assert.equal(r.ok, false, receipt);
+  assert.equal(r.error, err, receipt + " → " + r.error);
+}
+assert.equal((await msg({ type: "GET_STATE", fresh: true })).pro, false);
+ok("server: unknown, refunded, underpaid, wrong-currency, failed and wrong-email payments are refused");
 
 // Pro unlock -> open HUDs refresh, Tailwind copies, rulers render
 const act = await msg({ type: "ACTIVATE", email: "buyer@example.com", receipt: "pay_Nq8Zt2LmXv4RcW" });
 assert.equal(act.ok, true);
+const stored = (await sw.evaluate(() => chrome.storage.local.get("ssp_license"))).ssp_license;
+assert.equal(stored.source, "server");
+assert.match(stored.serverToken, /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/);
+ok("server: captured ₹299 payment activates with an HMAC-signed token");
 await a.bringToFront();
 await a.waitForTimeout(500);
 await a.keyboard.press("t");
@@ -134,6 +163,12 @@ await a.waitForTimeout(250);
 await a.screenshot({ path: join(shots, "hud-pro-rulers.png") });
 await a.keyboard.up("Alt");
 ok("Alt rulers rendered (see hud-pro-rulers.png)");
+await a.keyboard.press("m");
+await a.mouse.move(pill.x + 12, pill.y + 9);
+await a.waitForTimeout(250);
+await a.screenshot({ path: join(shots, "hud-pro-measure-toggle.png") });
+await a.keyboard.press("m");
+ok("M toggles sticky Measure mode (see hud-pro-measure-toggle.png)");
 
 // Closed shadow root piercing + link navigation blocked + Esc
 await a.keyboard.press(" ");
@@ -166,8 +201,25 @@ const pal = await popup.locator(".sw").count();
 assert.ok(pal >= 4, "palette swatches: " + pal);
 ok(`design-system scan found ${pal} palette colors`);
 
+// Re-check: a stored license whose payment is later refunded is removed on the next server check.
+await msg({ type: "DEACTIVATE" });
+const r2 = await msg({ type: "ACTIVATE", email: "auth@example.com", receipt: "pay_Au3Hn5BvCx7ZpQ" });
+assert.equal(r2.ok, true, "authorized payment accepted");
+const { PAYMENTS } = await import("../helpers/razorpay-mock.mjs");
+Object.assign(PAYMENTS.pay_Au3Hn5BvCx7ZpQ, { status: "refunded", amount_refunded: 29900, refund_status: "full" });
+const { sealLicense } = await import(join(ext, "lib/license.js"));
+const cur = (await sw.evaluate(() => chrome.storage.local.get("ssp_license"))).ssp_license;
+const aged = await sealLicense({ ...cur, lastVerifiedAt: new Date(Date.now() - 5 * 86400000).toISOString() });
+await sw.evaluate((l) => Promise.all([chrome.storage.local.set({ ssp_license: l }), chrome.storage.sync.set({ ssp_license: l })]), aged);
+assert.equal((await msg({ type: "GET_STATE", fresh: true })).pro, true, "still Pro until the server answers");
+await new Promise((r) => setTimeout(r, 1500));
+assert.equal((await msg({ type: "GET_STATE", fresh: true })).pro, false);
+assert.equal((await sw.evaluate(() => chrome.storage.local.get("ssp_license"))).ssp_license, undefined);
+ok("re-check after 3 days: a payment refunded later loses Pro automatically");
+
 assert.deepEqual(errors, []);
 ok("no page / popup errors");
 console.log(`\n${pass} checks passed. Screenshots in ${shots}`);
 await ctx.close();
 server.close();
+api.close();

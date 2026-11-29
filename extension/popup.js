@@ -407,7 +407,18 @@ async function onDeactivate() {
 // ---------------------------------------------------------------------------------------------
 // Boot
 // ---------------------------------------------------------------------------------------------
+// macOS labels Alt as Option (⌥).
+function applyPlatformLabels() {
+  let mac = false;
+  try {
+    mac = /mac|iphone|ipad/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "");
+  } catch (e) {}
+  if (!mac) return;
+  document.querySelectorAll("[data-alt-label]").forEach((n) => (n.textContent = "⌥ Option"));
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
+  applyPlatformLabels();
   document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => switchTab(t.dataset.tab)));
   $("launchBtn").addEventListener("click", launch);
   $("copyCssBtn").addEventListener("click", copyLastCss);

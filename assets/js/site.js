@@ -14,30 +14,50 @@
   const SITE = {
     version: "3.0.0",
     origin: "https://stylesnappro.vercel.app",
-    // Dedicated StyleSnap Pro Razorpay Payment Pages (created in Phase 3). Exactly one is shown.
+    // Buy buttons go to /buy/inr or /buy/usd, which redirect to the Razorpay Payment Page.
+    // The real links live in ONE place: api/_lib/config.js (INR_LINK / USD_LINK).
+    // Exactly one price is ever shown.
     checkout: {
-      INR: { url: "https://rzp.io/rzp/stylesnap-pro", price: "₹299", zero: "₹0" },
-      USD: { url: "https://rzp.io/rzp/stylesnap-pro-usd", price: "$19", zero: "$0" }
+      INR: { url: "/buy/inr", price: "₹299", zero: "₹0" },
+      USD: { url: "/buy/usd", price: "$19", zero: "$0" }
     },
     // Set to the listing URL once the Chrome Web Store approves the extension.
     chromeWebStoreUrl: "",
     supportEmail: "arthnodesystems@gmail.com",
     dailyFreeCssCopies: 5,
     freeTailwindPreview: 3,
-    // Phase 3: flip `enabled` and paste the same public JWK as extension/config.js.
+    // Phase 3 (live): activation is confirmed by /api/verify-payment against Razorpay.
     serverVerification: {
-      enabled: false,
+      enabled: true,
       endpoint: "/api/verify-payment",
-      timeoutMs: 8000,
-      publicKeyJwk: null
+      timeoutMs: 10000,
+      recheckAfterDays: 3
     }
   };
   const INDIA_TIMEZONES = ["Asia/Kolkata", "Asia/Calcutta", "Asia/Colombo"];
+  // macOS calls Alt "Option" (⌥): show the key people actually have.
+  const IS_MAC = (() => {
+    try {
+      return /mac|iphone|ipad|ipod/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || "");
+    } catch (e) {
+      return false;
+    }
+  })();
+  const ALT_LABEL = IS_MAC ? "⌥ Option" : "Alt";
+  const ALT_KBD = "<kbd>" + ALT_LABEL + "</kbd>";
+  function applyPlatformLabels() {
+    if (!IS_MAC) return;
+    document.querySelectorAll("kbd").forEach((k) => {
+      if (k.textContent.trim() === "Alt") k.textContent = ALT_LABEL;
+    });
+    document.querySelectorAll("[data-alt-text]").forEach((n) => (n.textContent = n.textContent.replace(/\bAlt\b/g, "⌥ Option")));
+  }
   const KEYS = {
     license: "stylesnap_pro_license", // read by the extension's sync.js: keep { unlocked, email, paymentId, serverToken }
     device: "stylesnap_device_id",
     quota: "stylesnap_web_daily_quota",
-    tw: "stylesnap_web_tw_version"
+    tw: "stylesnap_web_tw_version",
+    checked: "stylesnap_license_checked_at"
   };
 
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -171,8 +191,11 @@
   }
   function classifyReceipt(input) {
     const raw = String(input || "").trim();
-    if (verifyRazorpayPaymentId(raw)) return { kind: "razorpay", id: raw };
-    if (verifyFounderKey(raw)) return { kind: "founder", id: raw.toUpperCase() };
+    // Server mode: Razorpay is the judge, so only the format is checked here.
+    if (SITE.serverVerification.enabled ? /^pay_[A-Za-z0-9]{14}$/.test(raw) : verifyRazorpayPaymentId(raw)) return { kind: "razorpay", id: raw };
+    // Server mode: FOUNDER_KEYS on Vercel decides; offline mode keeps the v2 checksum rule.
+    const up = raw.toUpperCase();
+    if (SITE.serverVerification.enabled ? /^SSPRO-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(up) : verifyFounderKey(up)) return { kind: "founder", id: up };
     return null;
   }
   function legacySignature(email, paymentId, deviceId) {
@@ -240,16 +263,11 @@
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
   }
-  let pubKey = null;
+  // Shape check only: the HMAC secret lives on the server. Same rules as extension/lib/license.js.
   async function verifyServerToken(token, paymentId) {
     try {
-      const jwk = SITE.serverVerification.publicKeyJwk;
-      if (!jwk) return { valid: false };
-      pubKey = pubKey || (await crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]));
-      const [p, s] = String(token).split(".");
-      if (!p || !s) return { valid: false };
-      const ok = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pubKey, b64urlToBytes(s), new TextEncoder().encode(p));
-      if (!ok) return { valid: false };
+      const [p, s] = String(token || "").split(".");
+      if (!p || !s || p.length > 2048 || !/^[A-Za-z0-9_-]{43}$/.test(s)) return { valid: false };
       const payload = JSON.parse(new TextDecoder().decode(b64urlToBytes(p)));
       if (payload.prod !== "stylesnap-pro") return { valid: false };
       if (String(payload.pid).toUpperCase() !== String(paymentId).trim().toUpperCase()) return { valid: false };
@@ -288,12 +306,15 @@
     }
 
     if (SITE.serverVerification.enabled) {
-      if (lic.serverToken && (await verifyServerToken(lic.serverToken, lic.paymentId)).valid) return setPro(true, lic);
+      const checkedAt = Number(store.get(KEYS.checked)) || 0;
+      const fresh = Date.now() - checkedAt < SITE.serverVerification.recheckAfterDays * 86400000 && checkedAt <= Date.now();
+      if (lic.serverToken && fresh && (await verifyServerToken(lic.serverToken, lic.paymentId)).valid) return setPro(true, lic);
       // Local-only record from before Phase 3: upgrade it silently, drop it if Razorpay says no.
       const res = await verifyWithServer({ paymentId: lic.paymentId, email: lic.email });
       if (res.status === "verified") {
         lic = await sealLicense({ ...lic, source: "server", serverToken: res.token });
         store.set(KEYS.license, JSON.stringify(lic));
+        store.set(KEYS.checked, String(Date.now()));
         return setPro(true, lic);
       }
       if (res.status === "rejected") {
@@ -322,6 +343,8 @@
           not_found: "We couldn't find that payment. Check the ID in your Razorpay receipt.",
           not_captured: "That payment hasn't completed yet. Try again in a minute.",
           amount_mismatch: "That payment isn't for StyleSnap Pro.",
+          wrong_product: "That payment isn't for StyleSnap Pro.",
+          bad_request: "Check the email and payment ID and try again.",
           refunded: "That payment was refunded.",
           device_limit: "This license is already active on the maximum number of computers. Email " + SITE.supportEmail + " for help.",
           email_mismatch: "That email doesn't match the payment. Use the email you entered at checkout."
@@ -330,6 +353,7 @@
       }
       source = "server";
       token = res.token;
+      store.set(KEYS.checked, String(Date.now()));
     }
 
     const lic = await sealLicense({ v: 3, unlocked: true, email: cleanEmail, paymentId: receipt.id, kind: receipt.kind, deviceId: DEVICE, source, serverToken: token, activatedAt: new Date().toISOString() });
@@ -449,6 +473,16 @@
       activateDialog().close();
       toast("License removed from this browser");
     });
+  }
+
+  // /buy/... lands here with ?checkout=soon while the Razorpay links aren't configured yet.
+  function handleCheckoutNotice() {
+    const params = new URLSearchParams(location.search);
+    if (params.get("checkout") !== "soon") return;
+    params.delete("checkout");
+    const q = params.toString();
+    history.replaceState(null, "", location.pathname + (q ? "?" + q : "") + location.hash);
+    setTimeout(() => toast("Checkout opens very soon. Email " + SITE.supportEmail + " to get Pro today.", "warn"), 300);
   }
 
   // Returning from Razorpay: prefill the payment ID, ask for the email. No auto-unlock.
@@ -870,8 +904,8 @@
     studio.locked = el;
     studio.measure = null;
     studio.lastEl = null;
-    if (el) $("#canvasHint").innerHTML = studio.pointerType === "mouse" ? "Locked · hold <kbd>Alt</kbd> and hover another element to measure · <kbd>Esc</kbd> to unlock" : "Locked · turn on 📏 Rulers and tap another element to measure";
-    else $("#canvasHint").innerHTML = studio.pointerType === "mouse" || !studio.pointerType ? "Hover to inspect · Click to lock · <kbd>Alt</kbd> to measure" : "Tap to lock · turn on 📏 Rulers, then tap another element to measure";
+    if (el) $("#canvasHint").innerHTML = studio.pointerType === "mouse" ? "Locked · hold " + ALT_KBD + " (or press <kbd>M</kbd>) and hover another element to measure · <kbd>Esc</kbd> to unlock" : "Locked · turn on 📏 Rulers and tap another element to measure";
+    else $("#canvasHint").innerHTML = studio.pointerType === "mouse" || !studio.pointerType ? "Hover to inspect · Click to lock · " + ALT_KBD + " or <kbd>M</kbd> to measure" : "Tap to lock · turn on 📏 Rulers, then tap another element to measure";
     requestFrame();
   }
 
@@ -989,6 +1023,7 @@
           break;
         case "c": copyCss(); break;
         case "t": copyTailwind(); break;
+        case "m": $("#rulerToggle").click(); break;
         case "ArrowUp": {
           const p = base && base.parentElement;
           if (p && canvas.contains(p)) lock(p);
@@ -1036,7 +1071,9 @@
       studio.rulers = !studio.rulers;
       e.currentTarget.setAttribute("aria-pressed", String(studio.rulers));
       e.currentTarget.classList.toggle("is-on", studio.rulers);
-      if (studio.rulers && !studio.locked) toast("Lock an element first, then point at another to measure");
+      if (studio.rulers && !studio.locked) toast("Measure on · lock an element first, then point at another");
+      else if (studio.rulers) toast("Measure on · point at another element");
+      else toast("Measure off");
       if (!studio.rulers) studio.measure = null;
       requestFrame();
     });
@@ -1249,6 +1286,8 @@
   // ===================================================================== boot
   async function boot() {
     $("#year").textContent = String(new Date().getFullYear());
+    applyPlatformLabels();
+    handleCheckoutNotice();
     applyPricing();
     applyStoreLinks();
     initDialogs();

@@ -14,6 +14,17 @@
   const doc = document;
   const win = window;
 
+  // macOS calls the Alt key "Option" (⌥). Show the label people actually see on their keyboard.
+  const IS_MAC = (() => {
+    try {
+      const p = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || "";
+      return /mac|iphone|ipad|ipod/i.test(p);
+    } catch (e) {
+      return false;
+    }
+  })();
+  const ALT_LABEL = IS_MAC ? "⌥ Option" : "Alt";
+
   // -------------------------------------------------------------------------------------------
   // State
   // -------------------------------------------------------------------------------------------
@@ -29,6 +40,7 @@
     current: null, // element whose data is shown
     data: null,
     alt: false,
+    measure: false, // sticky ruler mode (M key / Measure button), for trackpads and one-handed use
     tab: "css",
     minimized: false,
     cardPos: null, // {x, y} once dragged
@@ -201,6 +213,10 @@
   .bar { flex: 1; height: 4px; border-radius: 99px; background: rgba(255,255,255,.06); overflow: hidden; }
   .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--violet), var(--pink)); border-radius: 99px; }
   .keys { display: flex; flex-wrap: wrap; gap: 4px 9px; font-size: 10px; color: var(--dim); border-top: 1px solid rgba(124,58,237,.12); padding-top: 8px; }
+  .keys .mtoggle { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 0; font: inherit; color: var(--muted); border-radius: 5px; padding: 0 3px 0 0; }
+  .keys .mtoggle:hover { color: #fff; }
+  .keys .mtoggle.on { color: #fff; background: rgba(124,58,237,.28); box-shadow: inset 0 0 0 1px rgba(168,85,247,.6); }
+  .keys .mtoggle.on kbd { color: #fff; border-color: rgba(168,85,247,.7); }
   .keys kbd { font: 700 9.5px/1 var(--mono); color: var(--muted); border: 1px solid rgba(161,161,194,.25); border-bottom-width: 2px; padding: 2px 4px; border-radius: 4px; margin-right: 3px; }
   .toast { position: absolute; left: 50%; bottom: 12px; transform: translate(-50%, 8px); opacity: 0; pointer-events: none; font: 700 11.5px/1.2 var(--ui); color: #fff; background: #1A1533; border: 1px solid var(--line2); padding: 8px 11px; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.5); transition: opacity .16s, transform .16s; white-space: nowrap; max-width: 92%; overflow: hidden; text-overflow: ellipsis; }
   .toast.on { opacity: 1; transform: translate(-50%, 0); }
@@ -259,7 +275,7 @@
         <button class="btn cta hidden" data-r="cta">Unlock StyleSnap Pro</button>
       </div>
       <div class="keys">
-        <span><kbd>Space</kbd>lock</span><span><kbd>↑</kbd><kbd>↓</kbd>parent / child</span><span><kbd>Alt</kbd>measure</span><span><kbd>Esc</kbd>close</span>
+        <span><kbd>Space</kbd>lock</span><span><kbd>↑</kbd><kbd>↓</kbd>parent / child</span><button class="mtoggle" data-r="measureBtn" aria-pressed="false" title="Toggle distance rulers (M), or hold ${ALT_LABEL}"><kbd>M</kbd>📏 measure</button><span><kbd>${ALT_LABEL}</kbd>hold to measure</span><span><kbd>Esc</kbd>close</span>
       </div>
     </div>
     <div class="toast" data-r="toast"></div>
@@ -770,7 +786,7 @@
     } else {
       [R.mbox, R.pbox, R.outline, R.label].forEach(hide);
     }
-    if (state.locked && state.alt && state.pro && state.hover && state.hover !== state.locked && state.hover.isConnected) {
+    if (state.locked && (state.alt || state.measure) && state.pro && state.hover && state.hover !== state.locked && state.hover.isConnected) {
       drawRulers(state.locked.getBoundingClientRect(), state.hover.getBoundingClientRect());
     } else {
       clearRulers();
@@ -1098,7 +1114,7 @@
     if (t && t !== state.hover) {
       state.hover = t;
       requestFrame();
-    } else if (state.alt) requestFrame();
+    } else if (state.alt || state.measure) requestFrame();
   }
 
   const BLOCKED = ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "dblclick", "auxclick", "touchstart"];
@@ -1143,7 +1159,7 @@
         state.alt = true;
         if (state.locked && !state.pro && !state.rulerHintShown) {
           state.rulerHintShown = true;
-          toast("Alt distance rulers are a Pro feature", "warn");
+          toast(`${ALT_LABEL} distance rulers are a Pro feature`, "warn");
         }
         requestFrame();
       }
@@ -1176,6 +1192,9 @@
       case "t":
         copyTailwind();
         break;
+      case "m":
+        toggleMeasure();
+        break;
       case "ArrowUp": {
         const base = state.locked || state.hover;
         const p = base && (base.parentElement || (base.getRootNode() instanceof ShadowRoot ? base.getRootNode().host : null));
@@ -1205,6 +1224,18 @@
       e.preventDefault();
       e.stopImmediatePropagation();
     }
+  }
+
+  function toggleMeasure(force) {
+    state.measure = typeof force === "boolean" ? force : !state.measure;
+    R.measureBtn.classList.toggle("on", state.measure);
+    R.measureBtn.setAttribute("aria-pressed", String(state.measure));
+    if (state.measure) {
+      if (!state.pro) toast("Distance rulers are a Pro feature", "warn");
+      else if (!state.locked) toast("Measure on · lock an element, then hover another", "ok");
+      else toast("Measure on · hover another element", "ok");
+    } else toast("Measure off");
+    requestFrame();
   }
 
   function onKeyUp(e) {
@@ -1268,6 +1299,7 @@
   });
   R.copyCss.addEventListener("click", copyCss);
   R.copyTw.addEventListener("click", copyTailwind);
+  R.measureBtn.addEventListener("click", () => toggleMeasure());
   R.cta.addEventListener("click", openPricing);
   R.elTag.addEventListener("click", copySelector);
   R.swText.addEventListener("click", () => copyColor("fg"));

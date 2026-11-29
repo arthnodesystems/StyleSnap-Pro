@@ -10,30 +10,32 @@ export const PRICING_URL = SITE_ORIGIN + "/#pricing";
 export const ACTIVATE_HELP_URL = SITE_ORIGIN + "/#activate";
 export const SUPPORT_EMAIL = "arthnodesystems@gmail.com";
 
-// Dedicated StyleSnap Pro Razorpay Payment Pages (created in Phase 3).
-// The extension never shows both prices: it opens exactly one link based on timezone.
+// Checkout. The real Razorpay Payment Page links live ONLY in api/_lib/config.js on the website
+// (INR_LINK / USD_LINK). The extension sends buyers to the website's pricing section or to
+// /buy/inr | /buy/usd, so swapping a link never needs a new extension build.
+// The extension never shows both prices: it shows exactly one based on timezone.
 export const CHECKOUT = {
-  INR: { url: "https://rzp.io/rzp/stylesnap-pro", label: "₹299", note: "one-time · lifetime" },
-  USD: { url: "https://rzp.io/rzp/stylesnap-pro-usd", label: "$19", note: "one-time · lifetime" }
+  INR: { url: SITE_ORIGIN + "/buy/inr", label: "₹299", note: "one-time · lifetime" },
+  USD: { url: SITE_ORIGIN + "/buy/usd", label: "$19", note: "one-time · lifetime" }
 };
 
 // Free tier
 export const DAILY_FREE_CSS_COPIES = 5;
 export const FREE_TAILWIND_PREVIEW_CLASSES = 3;
 
-// Server-side license verification (Phase 3).
-// While `enabled` is false the extension validates receipts on-device only (v2-compatible).
-// When Phase 3 ships: set enabled = true and paste the ECDSA P-256 public JWK produced by
-// tools/generate-license-keys.mjs. The private key stays only in Vercel env vars.
+// Server-side license verification (Phase 3, live).
+// Every activation is confirmed by POST /api/verify-payment, which checks the payment with
+// Razorpay (keys live only in Vercel env vars) and returns an HMAC-SHA256 signed token.
+// The signing secret never ships, so the extension can't check the signature itself; instead it
+// re-confirms with the server every `recheckAfterDays` (refunds and fake records drop off then).
 export const SERVER_VERIFICATION = {
-  enabled: false,
+  enabled: true,
   endpoint: SITE_ORIGIN + "/api/verify-payment",
   timeoutMs: 8000,
   // How long a server-verified license stays valid offline before a silent re-check is required.
-  recheckAfterDays: 7,
+  recheckAfterDays: 3,
   // If the server cannot be reached, keep Pro working this many days past the last successful check.
-  offlineGraceDays: 21,
-  publicKeyJwk: null
+  offlineGraceDays: 21
 };
 
 // Regional pricing: India timezones get INR, everybody else USD.

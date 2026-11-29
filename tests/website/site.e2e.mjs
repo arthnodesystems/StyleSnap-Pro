@@ -6,6 +6,9 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { serve } from "./serve.mjs";
+import { installRazorpayMock } from "../helpers/razorpay-mock.mjs";
+
+installRazorpayMock(); // /api/verify-payment runs in-process against a mocked Razorpay
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -84,7 +87,7 @@ await test("silent regional pricing: India sees only ₹299", async () => {
   const text = await page.evaluate(() => document.body.innerText);
   assert.ok(text.includes("₹299"));
   assert.ok(!text.includes("$19"), "no USD price visible");
-  assert.equal(await page.getAttribute(".plan-pro [data-buy]", "href"), "https://rzp.io/rzp/stylesnap-pro");
+  assert.equal(await page.getAttribute(".plan-pro [data-buy]", "href"), "/buy/inr");
   await ctx.close();
 });
 
@@ -93,7 +96,7 @@ await test("silent regional pricing: rest of world sees only $19", async () => {
   const text = await page.evaluate(() => document.body.innerText);
   assert.ok(text.includes("$19"));
   assert.ok(!text.includes("₹"), "no INR visible");
-  assert.equal(await page.getAttribute(".plan-pro [data-buy]", "href"), "https://rzp.io/rzp/stylesnap-pro-usd");
+  assert.equal(await page.getAttribute(".plan-pro [data-buy]", "href"), "/buy/usd");
   assert.ok(await page.locator("#currencySwitch").isHidden());
   await ctx.close();
 });
@@ -229,6 +232,7 @@ await test("activation rejects fake IDs and bad emails", async () => {
     await page.fill("#actEmail", email);
     await page.fill("#actReceipt", id);
     await page.click("#actSubmit");
+    await page.waitForFunction(() => !document.querySelector("#actSubmit").disabled);
     assert.ok(await page.locator("#actErr").isVisible(), "rejected " + id);
     assert.equal(await pro(page), false);
   }
@@ -240,7 +244,7 @@ await test("activation with a valid receipt unlocks Pro, syncs shape for the ext
   await page.fill("#actEmail", "Buyer@Example.com");
   await page.fill("#actReceipt", VALID_PAY);
   await page.click("#actSubmit");
-  assert.ok(await pro(page));
+  await page.waitForFunction(() => document.body.classList.contains("is-pro"), null, { timeout: 5000 });
   const lic = await page.evaluate(() => JSON.parse(localStorage.getItem("stylesnap_pro_license")));
   assert.equal(lic.unlocked, true);
   assert.equal(lic.email, "buyer@example.com");
@@ -280,13 +284,88 @@ await test("valid v2 website license is migrated", async () => {
     function d(s){let h=5381;for(let i=0;i<s.length;i++){h=((h<<5)+h)+s.charCodeAt(i);h=h&0xffffffff;}return Math.abs(h).toString(36).toUpperCase().padStart(4,"0").slice(0,4);}
     if (localStorage.getItem("migr")) return; localStorage.setItem("migr","1");
     localStorage.setItem("stylesnap_device_id", "DEV-SS-AB12");
-    localStorage.setItem("stylesnap_pro_license", JSON.stringify({ unlocked: true, email: "old@user.com", paymentId: "${VALID_PAY}", deviceId: "DEV-SS-AB12", signature: "SSPRO-" + d("old@user.com|${VALID_PAY}|DEV-SS-AB12|STYLESNAP_LOCK_2026") }));
+    localStorage.setItem("stylesnap_pro_license", JSON.stringify({ unlocked: true, email: "old@user.com", paymentId: "pay_Mg7Kp2WxQ9rLsT", deviceId: "DEV-SS-AB12", signature: "SSPRO-" + d("old@user.com|pay_Mg7Kp2WxQ9rLsT|DEV-SS-AB12|STYLESNAP_LOCK_2026") }));
   })()`;
   const { ctx, page } = await open({ init });
   await page.waitForTimeout(200);
   assert.ok(await pro(page));
   const lic = await page.evaluate(() => JSON.parse(localStorage.getItem("stylesnap_pro_license")));
   assert.equal(lic.v, 3);
+  assert.equal(lic.source, "server", "migrated license is upgraded with a server token");
+  await ctx.close();
+});
+
+await test("live verification: well-formed but unpaid, refunded, cheap or wrong-email IDs are refused", async () => {
+  const { ctx, page } = await open({}, "/#activate");
+  const cases = [
+    ["buyer@example.com", "pay_Zq8Zt2LmXv4RcW", /couldn't find that payment/i],
+    ["refund@example.com", "pay_Rf6Gt8YhUj2KmN", /refunded/i],
+    ["cheap@example.com", "pay_Lw2Ab4Cd6Ef8Gh", /isn't for StyleSnap Pro/i],
+    ["fail@example.com", "pay_Fl9Ed3Cb5Az7Yx", /hasn't completed/i],
+    ["someone@else.com", VALID_PAY, /doesn't match the payment/i],
+    ["a@b.co", "SSPRO-AAAA-BBBB-0000", /.+/]
+  ];
+  for (const [email, id, re] of cases) {
+    await page.fill("#actEmail", email);
+    await page.fill("#actReceipt", id);
+    await page.click("#actSubmit");
+    await page.waitForFunction(() => !document.querySelector("#actSubmit").disabled);
+    const err = await page.textContent("#actErr");
+    assert.ok(await page.locator("#actErr").isVisible(), "rejected " + id);
+    assert.match(err, re, id + ": " + err);
+    assert.equal(await pro(page), false);
+  }
+  await ctx.close();
+});
+
+await test("live verification: USD payment and a FOUNDER_KEYS key unlock", async () => {
+  for (const [email, id] of [["world@example.com", "pay_Us4Kd9QwEr2TyU"], ["review@store.com", "SSPRO-REVW-2026-AB12"]]) {
+    const { ctx, page } = await open({}, "/#activate");
+    await page.fill("#actEmail", email);
+    await page.fill("#actReceipt", id);
+    await page.click("#actSubmit");
+    await page.waitForFunction(() => document.body.classList.contains("is-pro"));
+    const lic = await page.evaluate(() => JSON.parse(localStorage.getItem("stylesnap_pro_license")));
+    assert.equal(lic.source, "server");
+    assert.match(lic.serverToken, /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/);
+    await ctx.close();
+  }
+});
+
+await test("/buy/inr and /buy/usd redirect (placeholder links fall back to pricing)", async () => {
+  for (const p of ["/buy/inr", "/buy/usd"]) {
+    const r = await fetch(BASE + p, { redirect: "manual" });
+    assert.equal(r.status, 302, p);
+    assert.equal(r.headers.get("location"), "/?checkout=soon#pricing");
+  }
+  const { ctx, page } = await open({}, "/?checkout=soon#pricing");
+  await page.waitForTimeout(500);
+  assert.match(await page.textContent("#toast"), /Checkout opens very soon/);
+  assert.ok(!page.url().includes("checkout=soon"));
+  await ctx.close();
+});
+
+await test("Measure toggle: M key and 📏 button turn rulers on and off", async () => {
+  const { ctx, page } = await open();
+  assert.match(await page.textContent("#rulerToggle"), /Measure/);
+  await page.hover(".nb-btn");
+  await page.keyboard.press("m");
+  assert.equal(await page.getAttribute("#rulerToggle", "aria-pressed"), "true");
+  await page.click("#rulerToggle");
+  assert.equal(await page.getAttribute("#rulerToggle", "aria-pressed"), "false");
+  await ctx.close();
+});
+
+await test("macOS shows ⌥ Option instead of Alt", async () => {
+  const ctx = await browser.newContext({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36" });
+  const page = await ctx.newPage();
+  await page.addInitScript(() => Object.defineProperty(navigator, "platform", { get: () => "MacIntel" }));
+  await page.goto(BASE + "/");
+  await page.waitForTimeout(300);
+  const kbds = await page.$$eval("kbd", (ks) => ks.map((k) => k.textContent.trim()));
+  assert.ok(!kbds.includes("Alt"), "no plain Alt kbd on Mac");
+  assert.ok(kbds.includes("⌥ Option"));
+  assert.match(await page.innerHTML("#canvasHint"), /⌥ Option/);
   await ctx.close();
 });
 

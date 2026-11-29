@@ -1,4 +1,4 @@
-# Vercel deploys only the website: index.html, 404.html, assets/, robots.txt, sitemap.xml (and api/ in Phase 3).
+# Vercel deploys only the website: index.html, 404.html, assets/, robots.txt, sitemap.xml and api/ (serverless).
 extension/
 tests/
 tools/

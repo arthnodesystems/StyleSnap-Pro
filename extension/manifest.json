@@ -6,6 +6,7 @@
   "description": "Hover any element to inspect CSS, convert to Tailwind v3/v4, measure spacing, and export a page's colors and fonts as design tokens.",
   "minimum_chrome_version": "116",
   "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["https://stylesnappro.vercel.app/*"],
   "background": {
     "service_worker": "background.js",
     "type": "module"
@@ -19,7 +20,7 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "StyleSnap Pro (Alt+Shift+S to inspect)",
+    "default_title": "StyleSnap Pro (Alt/⌥ Option+Shift+S to inspect)",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",

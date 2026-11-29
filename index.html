@@ -195,7 +195,7 @@
         <div class="section-head">
           <p class="eyebrow"><span class="spark c">●</span> Live HUD Studio</p>
           <h2 id="studio-title">The real inspector, running on this page.</h2>
-          <p>This is the same engine that ships in the extension. Hover anything in the sample app, click to lock it, and hold <kbd>Alt</kbd> over another element to measure the gap.</p>
+          <p>This is the same engine that ships in the extension. Hover anything in the sample app, click to lock it, then hold <kbd>Alt</kbd> (or press <kbd>M</kbd>) over another element to measure the gap.</p>
         </div>
 
         <div class="studio" id="studioApp">
@@ -203,7 +203,7 @@
             <div class="studio-dots" aria-hidden="true"><i></i><i></i><i></i></div>
             <div class="studio-url" aria-hidden="true"><span class="lock-ico">⌁</span> nebula.app/dashboard</div>
             <div class="studio-tools">
-              <button type="button" class="chip-btn" id="rulerToggle" aria-pressed="false" title="Distance rulers (or hold Alt)">📏 Rulers</button>
+              <button type="button" class="chip-btn" id="rulerToggle" aria-pressed="false" title="Distance rulers: press M, or hold Alt / ⌥ Option">📏 Measure <kbd>M</kbd></button>
               <span class="quota-pill" id="quotaPill" title="Free clean CSS copies left today"><b id="quotaLeft">5</b>/5 CSS copies today</span>
             </div>
           </div>
@@ -414,8 +414,8 @@
 
           <article class="tile tile-ruler">
             <div class="tile-ico" aria-hidden="true">⇹</div>
-            <h3>Alt-key distance rulers</h3>
-            <p>Lock an element, hold <kbd>Alt</kbd> and hover a neighbour. Figma-style lines show the exact gap on every side.</p>
+            <h3>Distance rulers</h3>
+            <p>Lock an element, hold <kbd>Alt</kbd> (<kbd>⌥ Option</kbd> on Mac) or tap <kbd>M</kbd> / 📏 Measure, and hover a neighbour. Figma-style lines show the exact gap on every side.</p>
             <div class="ruler-tile" aria-hidden="true"><span class="rt-a"></span><span class="rt-line"><em>32px</em></span><span class="rt-b"></span></div>
           </article>
 
@@ -439,6 +439,7 @@
               <li><kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd> toggle HUD</li>
               <li><kbd>Space</kbd> lock / unlock</li>
               <li><kbd>C</kbd> copy CSS · <kbd>T</kbd> copy Tailwind</li>
+              <li><kbd>M</kbd> measure on/off · or hold <kbd>Alt</kbd></li>
               <li><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> walk the DOM</li>
             </ul>
           </article>
@@ -458,7 +459,7 @@
               <tr><th scope="row">Read an element's key styles</th><td>Scroll the Computed pane</td><td class="yes">One hover</td></tr>
               <tr><th scope="row">Copy CSS without browser defaults</th><td>Manual cleanup</td><td class="yes">Clean CSS, shorthand-collapsed</td></tr>
               <tr><th scope="row">Get Tailwind classes</th><td class="no">Not available</td><td class="yes">v3 or v4, standard scale first</td></tr>
-              <tr><th scope="row">Measure distance between elements</th><td>Mental maths</td><td class="yes">Hold Alt</td></tr>
+              <tr><th scope="row">Measure distance between elements</th><td>Mental maths</td><td class="yes" data-alt-text>Hold Alt or press M</td></tr>
               <tr><th scope="row">Export a site's palette as tokens</th><td class="no">Not available</td><td class="yes">:root, JSON, @theme</td></tr>
               <tr><th scope="row">Grab an inline SVG icon</th><td>Copy outerHTML, fix colours</td><td class="yes">One click, colours resolved</td></tr>
             </tbody>
@@ -508,7 +509,7 @@
         </div>
         <ol class="steps">
           <li><span class="step-n">01</span><h3>Open the HUD</h3><p>Click the toolbar icon or press <kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd> on any tab.</p></li>
-          <li><span class="step-n">02</span><h3>Hover, lock, measure</h3><p>Hover to read styles, <kbd>Space</kbd> to lock, <kbd>Alt</kbd> to see spacing to neighbours.</p></li>
+          <li><span class="step-n">02</span><h3>Hover, lock, measure</h3><p>Hover to read styles, <kbd>Space</kbd> to lock, <kbd>M</kbd> or hold <kbd>Alt</kbd> to see spacing to neighbours.</p></li>
           <li><span class="step-n">03</span><h3>Copy or export</h3><p>Press <kbd>C</kbd> for clean CSS, <kbd>T</kbd> for Tailwind, or export the page's tokens from the popup.</p></li>
         </ol>
       </div>
