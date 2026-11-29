@@ -406,6 +406,8 @@
       if (prefill.paymentId) $("#actReceipt").value = prefill.paymentId;
       $("#activateLede").innerHTML = prefill.paymentId
         ? "<b>Payment received, thank you!</b> Enter the email you paid with to activate Pro on this computer."
+        : prefill.returned
+        ? "<b>Thank you for buying StyleSnap Pro!</b> Enter the email you paid with and the payment ID (<code>pay_…</code>) from your Razorpay receipt email."
         : "Enter the email you paid with and your Razorpay payment ID (<code>pay_…</code> from your receipt).";
       $("#actErr").hidden = true;
     }
@@ -489,14 +491,18 @@
   function handleCheckoutReturn() {
     const params = new URLSearchParams(location.search);
     const pid = (params.get("razorpay_payment_id") || params.get("payment_id") || "").trim();
-    const hadParams = ["razorpay_payment_id", "payment_id", "razorpay_payment_link_id", "razorpay_payment_link_reference_id", "razorpay_payment_link_status", "razorpay_signature"].some((k) => params.has(k));
+    // Razorpay Payment Page redirect URL: https://stylesnappro.vercel.app/?checkout=done
+    const returned = params.get("checkout") === "done";
+    const RZP = ["razorpay_payment_id", "payment_id", "razorpay_payment_link_id", "razorpay_payment_link_reference_id", "razorpay_payment_link_status", "razorpay_signature", "razorpay_order_id", "razorpay_invoice_id", "razorpay_invoice_status", "razorpay_invoice_receipt"];
+    const hadParams = returned || RZP.some((k) => params.has(k));
     if (hadParams) {
-      ["razorpay_payment_id", "payment_id", "razorpay_payment_link_id", "razorpay_payment_link_reference_id", "razorpay_payment_link_status", "razorpay_signature"].forEach((k) => params.delete(k));
+      params.delete("checkout");
+      RZP.forEach((k) => params.delete(k));
       const q = params.toString();
       history.replaceState(null, "", location.pathname + (q ? "?" + q : "") + location.hash);
     }
-    if (pid && !license.pro) {
-      openActivate({ paymentId: verifyRazorpayPaymentId(pid) ? pid : "" });
+    if ((pid || returned) && !license.pro) {
+      openActivate({ paymentId: /^pay_[A-Za-z0-9]{14}$/.test(pid) ? pid : "", returned: true });
       return true;
     }
     return false;

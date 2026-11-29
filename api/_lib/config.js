@@ -6,6 +6,8 @@
 //  Everything else (website buy buttons, the extension's "Unlock Pro" button) goes through
 //  /buy/inr and /buy/usd, which redirect here. Changing a link never needs a new extension build.
 //
+//  In each Payment Page set "Redirect to your website" = https://stylesnappro.vercel.app/?checkout=done
+//
 //  Until a link is filled in, /buy/... sends visitors back to the pricing section with a
 //  "checkout opens soon" note instead of to a wrong product.
 

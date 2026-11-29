@@ -219,6 +219,21 @@ await test("Razorpay return URL never unlocks; it prefills activation and cleans
   await ctx.close();
 });
 
+await test("Payment Page redirect ?checkout=done (+ Razorpay params) opens activation, prefilled, URL cleaned", async () => {
+  let { ctx, page } = await open({}, "/?checkout=done");
+  await page.waitForTimeout(300);
+  assert.ok(await page.locator("#activateDialog").isVisible());
+  assert.match(await page.textContent("#activateLede"), /Thank you/);
+  assert.ok(!page.url().includes("checkout"));
+  await ctx.close();
+  ({ ctx, page } = await open({}, "/?checkout=done&razorpay_payment_id=" + VALID_PAY));
+  await page.waitForTimeout(300);
+  assert.equal(await page.inputValue("#actReceipt"), VALID_PAY);
+  assert.equal(await pro(page), false, "never unlocks by itself");
+  assert.ok(!page.url().includes("razorpay"));
+  await ctx.close();
+});
+
 await test("#activate opens the activation dialog (extension's ACTIVATE_HELP_URL)", async () => {
   const { ctx, page } = await open({}, "/#activate");
   await page.waitForTimeout(150);
