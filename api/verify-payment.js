@@ -19,7 +19,7 @@
 //   LICENSE_SIGNING_SECRET                 ≥ 32 random chars; signs license tokens (HMAC-SHA256)
 //   FOUNDER_KEYS                           optional, comma-separated SSPRO-XXXX-XXXX-XXXX keys
 //   PRODUCT_CHECK                          optional: "strict" (default) | "log" | "off"
-//   ALLOWED_EXTENSION_IDS                  optional CORS pin for the published extension ID
+//   ALLOWED_EXTENSION_IDS                  optional; overrides the CORS pin in _lib/config.js (EXTENSION_IDS)
 
 const crypto = require("crypto");
 const { PRODUCT, PRICES } = require("./_lib/config");

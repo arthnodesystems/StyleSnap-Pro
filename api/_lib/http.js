@@ -1,6 +1,6 @@
 // Shared helpers for the Vercel functions (files under api/_lib are not deployed as endpoints).
 const crypto = require("crypto");
-const { SITE_ORIGIN } = require("./config");
+const { SITE_ORIGIN, EXTENSION_IDS } = require("./config");
 
 const env = (k) => String(process.env[k] || "").trim();
 const list = (k) => env(k).split(",").map((s) => s.trim()).filter(Boolean);
@@ -8,9 +8,10 @@ const list = (k) => env(k).split(",").map((s) => s.trim()).filter(Boolean);
 // CORS for the website and the Chrome extension. CORS is not the security boundary; the checks are.
 function applyCors(req, res) {
   const origin = String(req.headers.origin || "");
-  const ids = list("ALLOWED_EXTENSION_IDS");
+  const fromEnv = list("ALLOWED_EXTENSION_IDS");
+  const ids = fromEnv.length ? fromEnv : EXTENSION_IDS;
   const m = /^chrome-extension:\/\/([a-p]{32})$/.exec(origin);
-  if (origin === SITE_ORIGIN || (m && (ids.length === 0 || ids.includes(m[1])))) {
+  if (origin === SITE_ORIGIN || (m && ids.includes(m[1]))) {
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type");
