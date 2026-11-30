@@ -148,16 +148,21 @@ await t("wrong Razorpay keys or missing signing secret → 500 (clients keep exi
   assert.equal((await call({ paymentId: "pay_Nq8Zt2LmXv4RcW", email: "buyer@example.com", deviceId: DEV })).status, 500);
   process.env.LICENSE_SIGNING_SECRET = ENV.LICENSE_SIGNING_SECRET;
 });
-await t("CORS: extension + site origins allowed, others get no allow-origin; OPTIONS → 204", async () => {
-  const ext = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
-  let r = await call(null, { method: "OPTIONS", origin: ext });
+await t("CORS: site + published extension allowed, others get no allow-origin; OPTIONS → 204", async () => {
+  const published = "chrome-extension://hnmmlbbgiadmemodiikfmjikkelgdedj";
+  const other = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+  let r = await call(null, { method: "OPTIONS", origin: published });
   assert.equal(r.status, 204);
-  assert.equal(r.headers["access-control-allow-origin"], ext);
+  assert.equal(r.headers["access-control-allow-origin"], published);
+  r = await call(null, { method: "OPTIONS", origin: "https://stylesnappro.vercel.app" });
+  assert.equal(r.headers["access-control-allow-origin"], "https://stylesnappro.vercel.app");
+  r = await call(null, { method: "OPTIONS", origin: other });
+  assert.equal(r.headers["access-control-allow-origin"], undefined, "pinned to the published ID by default");
   r = await call(null, { method: "OPTIONS", origin: "https://evil.example" });
   assert.equal(r.headers["access-control-allow-origin"], undefined);
-  process.env.ALLOWED_EXTENSION_IDS = "pppppppppppppppppppppppppppppppp";
-  r = await call(null, { method: "OPTIONS", origin: ext });
-  assert.equal(r.headers["access-control-allow-origin"], undefined, "pinned to published ID");
+  process.env.ALLOWED_EXTENSION_IDS = "abcdefghijklmnopabcdefghijklmnop";
+  r = await call(null, { method: "OPTIONS", origin: other });
+  assert.equal(r.headers["access-control-allow-origin"], other, "env var overrides the pin");
   delete process.env.ALLOWED_EXTENSION_IDS;
   assert.equal((await call(null, { method: "GET" })).status, 405);
 });

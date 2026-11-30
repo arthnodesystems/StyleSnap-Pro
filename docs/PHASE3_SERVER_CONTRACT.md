@@ -35,7 +35,7 @@ Buy button / extension Upgrade (/?checkout=1)
 | `LICENSE_SIGNING_SECRET` | yes | ≥ 32 random chars, signs license tokens (HMAC-SHA256). |
 | `FOUNDER_KEYS` | no | Comma-separated `SSPRO-XXXX-XXXX-XXXX` promo/reviewer keys. Only listed keys work. |
 | `PRODUCT_CHECK` | no | `strict` (default), `log` or `off`. Strict requires the payment's order to carry `notes.product = "stylesnap-pro"`, which only `/api/create-order` sets, so TableSnap or other receipts can't unlock StyleSnap. |
-| `ALLOWED_EXTENSION_IDS` | no | Published extension ID, pins CORS. |
+| `ALLOWED_EXTENSION_IDS` | no | Overrides the CORS pin. By default CORS allows only the published extension `hnmmlbbgiadmemodiikfmjikkelgdedj` (`api/_lib/config.js`). |
 
 ## `/api/verify-payment`
 
