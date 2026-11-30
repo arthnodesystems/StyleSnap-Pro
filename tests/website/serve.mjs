@@ -41,6 +41,11 @@ export function serve(port = 0) {
     const url = rewrite(new URL(req.url, "http://x"));
     const api = /^\/api\/([\w-]+)$/.exec(url.pathname);
     if (api && (await runApi(api[1], url, req, res))) return;
+    // Vercel serves the Web Analytics script itself in production; stand in for it locally.
+    if (url.pathname === "/_vercel/insights/script.js") {
+      res.setHeader("content-type", "text/javascript; charset=utf-8");
+      return res.end("window.__vaLoaded = true;");
+    }
     let p = decodeURIComponent(url.pathname);
     if (p === "/") p = "/index.html";
     const rel = p.replace(/^\/+/, "");
