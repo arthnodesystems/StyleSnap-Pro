@@ -63,6 +63,14 @@ await test("loads with no console errors or CSP violations", async () => {
   await ctx.close();
 });
 
+await test("Vercel Web Analytics: inline queue stub and script run under the CSP", async () => {
+  const { ctx, page } = await open();
+  await page.waitForFunction(() => window.__vaLoaded === true, null, { timeout: 3000 });
+  assert.equal(await page.evaluate(() => typeof window.va), "function");
+  assert.deepEqual(page.errors, []);
+  await ctx.close();
+});
+
 await test("engine copies match extension sources", async () => {
   for (const [a, b] of [["assets/js/engine/color.js", "extension/lib/color.js"], ["assets/js/engine/cssgen.js", "extension/lib/cssgen.js"], ["assets/js/engine/tailwind.js", "extension/lib/tailwind.js"], ["assets/js/engine/scanner.js", "extension/scanner.js"]]) {
     assert.equal(readFileSync(join(root, a), "utf8"), readFileSync(join(root, b), "utf8"), a + " drifted: run tools/sync-website-engine.sh");
